@@ -20,7 +20,7 @@ import plotly.express as px
 # ── Utils modules ─────────────────────────────────────────────────────────
 from utils.theme import LEVELS, get_palette, inject_css, landing_css
 from utils.ui import (
-    METHODS, SCREEN, SCREENS, flash_cards, landing, landing_data, likelihood, link_meter, network, network_data, page_header, risk_banner,
+    METHODS, SCREEN, SCREENS, flash_cards, landing, landing_data, likelihood, link_meter, network, network_data, page_header, risk_banner, landing_outline,
 )
 from utils.ml_utils import (
     normalise_fraud_score, risk_label,
@@ -158,6 +158,12 @@ def load_model_info():
 
 
 # ── Load data ─────────────────────────────────────────────────────────────
+if not st.session_state.entered:
+    outline = st.empty()  # stays in place on every run, so the landing page keeps its position
+    if not st.session_state.get("outline_shown"):
+        st.session_state.outline_shown = True
+        with outline:
+            landing_outline(st.session_state.dark_mode)
 embeddings, edges, fraud_df, le, loss_history, (fpr, tpr, roc_auc_val) = load_data()
 DECODER, METRICS, PAPER = load_model_info()
 stats     = _graph_stats(edges)
@@ -169,7 +175,15 @@ FRAUD_IDS: set = set(fraud_df["wallet_id"].tolist()) if "wallet_id" in fraud_df.
 # ═══════════════════════════════════════════════
 if not st.session_state.entered:
     landing_css()
-    choice = landing(landing_data(embeddings, edges, fraud_df, le.classes_, DECODER), PAPER, st.session_state.dark_mode)
+    choice = landing(landing_data(embeddings, edges, fraud_df, le.classes_, DECODER), PAPER, st.session_state.dark_mode,
+                     st.session_state.pop("missed", False))
+    if choice.find:
+        known = np.flatnonzero(le.classes_ == choice.find)
+        if len(known):
+            set_state(entered=True, nav="🌐 Network Visualization", viz_wid=int(known[0]))
+        else:
+            set_state(missed=True)
+        st.rerun()
     if choice.theme:
         flip_theme()
         st.rerun()

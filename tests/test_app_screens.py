@@ -71,6 +71,29 @@ def test_landing_examples_are_real_model_output(monkeypatch):
             assert (ids[x["nodes"][a]["address"]], ids[x["nodes"][b]["address"]]) in known
 
 
+def test_landing_links_to_every_screen_once():
+    from utils.ui import SCREEN, _JOBS
+    linked = [screen for _, _, screens in _JOBS for screen in screens]
+    assert sorted(linked) == sorted(SCREEN) == sorted(SCREENS)
+
+
+def test_landing_markup_is_complete():
+    import inspect
+    import re
+    import utils.ui as ui
+    html, js = ((ROOT / "utils/ui" / f).read_text(encoding="utf-8") for f in ("landing.html", "landing.js"))
+    source = inspect.getsource(ui)
+    assert all(f'"{slot}"' in source for slot in re.findall("<!--.+?-->", html))
+    assert set(re.findall(r"\$\('(\w+)'\)", js)) <= set(re.findall(r'id="(\w+)"', html))
+
+
+def test_half_scores_round_up_like_the_dashboard_tables():
+    from utils.ui import network_data
+    edges = pd.DataFrame({"from_id": [0, 0], "to_id": [1, 2]})
+    flagged = pd.DataFrame({"wallet_id": [0, 1], "risk_level": "Critical", "risk_score": [96.5, 94.4]})
+    assert [n["score"] for n in network_data(edges, 0, ["a", "b", "c"], flagged)["nodes"]] == [97, 94, 0]
+
+
 def test_light_mode_on_every_screen(app):
     app.session_state["dark_mode"] = False
     for screen in SCREENS:

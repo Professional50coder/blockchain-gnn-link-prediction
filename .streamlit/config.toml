@@ -12,3 +12,7 @@ font = "Hanken Grotesk:https://fonts.googleapis.com/css2?family=Hanken+Grotesk:w
 fastReruns = true
 # Without this, a bare expression in app.py is printed on the page
 magicEnabled = false
+
+[browser]
+# Keep usage statistics off, the landing page lists everything that leaves the server
+gatherUsageStats = false

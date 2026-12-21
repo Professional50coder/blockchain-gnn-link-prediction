@@ -66,8 +66,39 @@ METHODS = {
     "degree_baseline": "Degree baseline", "node2vec_mlp": "node2vec + MLP",
     "adamic_adar": "Adamic-Adar", "common_neighbors": "Common Neighbors",
 }
-_LANDING_ORDER = ["🚨 Anomaly Detection", "🌐 Network Visualization", "🔮 Link Prediction", "🔌 Live Blockchain Explorer", "📊 Graph Analytics",
-                  "📈 Model Performance", "🧬 Embedding Space", "🏗️ Architecture & ML"]
+# what someone comes to do, what it is for, the screens that do it
+_JOBS = [
+    ("Find", "See what is normal, and which wallets are not.", ["🏠 Overview", "🚨 Anomaly Detection", "📊 Graph Analytics"]),
+    ("Investigate", "Follow one wallet and check who it deals with.", ["🌐 Network Visualization", "🔮 Link Prediction", "🔌 Live Blockchain Explorer"]),
+    ("Check the model", "See how the scores are made and where they fail.", ["📈 Model Performance", "🧬 Embedding Space", "🏗️ Architecture & ML"]),
+]
+
+
+def _job(name, text, screens):
+    cards = "".join(f'<li><button type="button" data-open="{value}"><div class="pic">{_SCENES[SCREEN[value][2]]}</div><h3>{SCREEN[value][3]}</h3><p>{SCREEN[value][4]}</p></button></li>'
+                    for value in screens)
+    return f'<div class="job"><div><h3>{name}</h3><p>{text}</p></div><ul class="grid">{cards}</ul></div>'
+
+
+def _menu(name, _, screens):
+    return f"<div><b>{name}</b>" + "".join(f'<button type="button" data-open="{v}">{SCREEN[v][3]}</button>' for v in screens) + "</div>"
+
+
+# picture, title, text, what goes in, what comes out. Each step starts from what the one before it made.
+_STEPS = [
+    ("network", "Collect", "Transfers recorded on Ethereum in two short windows become a graph.", "Public Ethereum transfers",
+     '<span data-fact="0"></span> wallets, <span data-fact="1"></span> transfers'),
+    ("analytics", "Describe", "Each wallet is summed up by its own history, such as how much it sent and how many wallets it deals with.", "One wallet’s transfers", "8 facts per wallet"),
+    ("architecture", "Look around", "The model mixes in the facts of a wallet’s neighbours, then of their neighbours.", "8 facts, plus the graph", "64 numbers per wallet"),
+    ("link", "Score the pair", "A sender and a receiver are compared, and direction counts.", "64 numbers for each of the two", "A score from 0 to 1"),
+    ("anomaly", "Flag for review", "The two per cent of wallets least like the others go to a person to check.", "64 numbers per wallet", '<span data-fact="2"></span> wallets to review'),
+]
+
+
+def _step(scene, title, text, given, made):
+    return (f'<article class="step"><div><h3>{title}</h3><p>{text}</p><dl><dt>In</dt><dd>{given}</dd><dt>Out</dt><dd>{made}</dd></dl></div>'
+            f'<div class="shot">{_SCENES[scene]}</div></article>')
+
 
 # question, plain answer, formula
 FLASH = {
@@ -127,9 +158,7 @@ _network = st.components.v2.component(
 _landing = st.components.v2.component(
     "chainintel_landing", css=SCENES_CSS + (_DIR / "landing.css").read_text(encoding="utf-8"),
     js=(_DIR / "landing.js").read_text(encoding="utf-8"),
-    html=(_DIR / "landing.html").read_text(encoding="utf-8").replace("<!--cards-->", "".join(
-        f'<li><button type="button" data-open="{value}"><div class="pic">{_SCENES[scene]}</div><h3>{title}</h3><p>{text}</p></button></li>'
-        for value, _, scene, title, text in map(SCREEN.get, _LANDING_ORDER))))
+    html=(_DIR / "landing.html").read_text(encoding="utf-8").replace("<!--cards-->", "".join(_job(*job) for job in _JOBS)).replace("<!--steps-->", "".join(_step(*s) for s in _STEPS)).replace("<!--menu-->", "".join(_menu(*job) for job in _JOBS)))
 
 
 def page_header(value: str) -> None:
@@ -202,10 +231,25 @@ def landing_data(_emb: np.ndarray, _edges: pd.DataFrame, _fraud: pd.DataFrame, _
             "facts": [len(_emb), len(_edges), len(_fraud)]}
 
 
-def landing(data: dict, paper: dict, dark: bool):
+def landing_outline(dark: bool) -> None:
+    """The shape of the landing page while the data loads. landing.js fades it out; an error on the page hides it."""
+    ground, block = ("#0a1122", "#18244a") if dark else ("#ffffff", "#e8edf6")
+    boxes = "".join(f'<i style="left:{x};top:{y}px;width:{w};height:{h}px;border-radius:{r}px"></i>' for x, y, w, h, r in [
+        ("0%", 0, "100%", 60, 30), ("4%", 118, "44%", 50, 10), ("4%", 180, "38%", 50, 10), ("56%", 122, "40%", 20, 8), ("56%", 152, "34%", 20, 8),
+        ("56%", 194, "17%", 48, 10), ("0%", 284, "100%", 420, 14)])
+    st.html(f"""<style>.lp-skel{{position:fixed;inset:0;z-index:999999;background:{ground};transition:opacity .45s}}
+.lp-skel div{{position:relative;width:min(1160px,100% - 48px);margin:12px auto}}
+.lp-skel i{{position:absolute;background:{block};animation:lp-wait 1.6s ease-in-out infinite alternate}}
+@keyframes lp-wait{{to{{opacity:.55}}}}
+@media(prefers-reduced-motion:reduce){{.lp-skel i{{animation:none}}}}
+.stApp:has([data-testid="stAlert"],[data-testid="stException"]) .lp-skel{{display:none}}</style>
+<div class="lp-skel" role="status" aria-label="Loading"><div>{boxes}</div></div>""")
+
+
+def landing(data: dict, paper: dict, dark: bool, missed: bool = False):
     results = [["ChainIntel Pro" if key == "enhanced" else name, paper["random"][key]["mean"][0], paper["temporal"][key]["mean"][0], paper["random"][key]["mean"][3]]
                for key, name in METHODS.items()]
-    return _landing(data={**data, "results": results, "runs": paper["seeds"], "dark": dark}, key="landing", on_open_change=lambda: None, on_theme_change=lambda: None)
+    return _landing(data={**data, "results": results, "runs": paper["seeds"], "dark": dark, "missed": missed}, key="landing", on_open_change=lambda: None, on_find_change=lambda: None, on_theme_change=lambda: None)
 
 
 def network_data(edges: pd.DataFrame, wallet: int, names, fraud: pd.DataFrame, cap: int = 40, hops: int = 1) -> dict | None:
@@ -227,7 +271,7 @@ def network_data(edges: pd.DataFrame, wallet: int, names, fraud: pd.DataFrame, c
     at, flagged = {n: i for i, n in enumerate(ids)}, fraud.drop_duplicates("wallet_id").set_index("wallet_id")
     degree = edges["from_id"].value_counts().add(edges["to_id"].value_counts(), fill_value=0)
     nodes = [{"id": int(n), "address": str(names[n]), "hop": 0 if n == wallet else 1 if n in first else 2, "degree": int(degree[n]),
-              "level": flagged["risk_level"].get(n, "Clean"), "score": round(float(flagged["risk_score"].get(n, 0)))} for n in ids]
+              "level": flagged["risk_level"].get(n, "Clean"), "score": int(float(flagged["risk_score"].get(n, 0)) + .5)} for n in ids]
     return {"nodes": nodes, "links": [[at[a], at[b], int(c)] for (a, b), c in found.items()],
             "note": f"{len(found):,} of {every:,} links shown, busiest first. Thicker lines carry more transfers."}
 
