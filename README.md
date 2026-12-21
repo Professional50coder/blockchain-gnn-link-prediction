@@ -120,7 +120,7 @@ The project began as a Colab notebook (`Link_Prediction.ipynb`). It trains Graph
 
 ## Product tour
 
-The app opens on a landing page with a live graph of real wallets, example pairs scored by the trained model, and a tour of the screens. **Home page** in the sidebar brings you back to it.
+The app opens on a landing page with a working review queue of real wallets, example pairs scored by the trained model, results against other methods, and hosting and data facts. **Home page** in the sidebar brings you back to it.
 
 The sidebar switches between nine screens and between light and dark mode, and shows the connection status. Results update as you change an input. Each screen ends with flip cards that explain its terms in plain words. Animations stop for visitors whose system asks for reduced motion.
 

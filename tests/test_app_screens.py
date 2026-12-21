@@ -51,7 +51,7 @@ def test_landing_examples_are_real_model_output(monkeypatch):
     from utils.ml_utils import compute_link_probability
     from utils.ui import landing_data
     monkeypatch.chdir(ROOT)
-    emb, edges, flagged = np.load("node_embeddings.npy"), pd.read_csv("edges.csv"), pd.read_csv("fraudulent_wallets.csv")
+    emb, edges, flagged = np.load("node_embeddings.npy"), pd.read_csv("edges.csv"), pd.read_csv("fraudulent_wallets.csv").assign(risk_level="High", risk_score=lambda d: -d.fraud_score)
     with open("label_encoder.pkl", "rb") as fh:
         names = pickle.load(fh).classes_
     with np.load("decoder.npz") as d:
@@ -63,8 +63,12 @@ def test_landing_examples_are_real_model_output(monkeypatch):
         a, b = ids[x["from"]], ids[x["to"]]
         assert x["real"] == ((a, b) in known)
         assert x["p"] == pytest.approx(compute_link_probability(emb[a], emb[b], dec), abs=1e-4)
-    for a, b in data["links"]:
-        assert (ids[data["nodes"][a][4]], ids[data["nodes"][b][4]]) in known
+    assert len(data["queue"]) == 6
+    for x in data["queue"]:
+        wallet = x["nodes"][0]["id"]
+        assert x["sent"] == (edges.from_id == wallet).sum() and x["received"] == (edges.to_id == wallet).sum()
+        for a, b, _ in x["links"]:
+            assert (ids[x["nodes"][a]["address"]], ids[x["nodes"][b]["address"]]) in known
 
 
 def test_light_mode_on_every_screen(app):

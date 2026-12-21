@@ -1,7 +1,6 @@
 """Landing page, page headers and flip cards. The same animated scenes appear on the landing page and in the app."""
 from pathlib import Path
 
-import networkx as nx
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -62,6 +61,13 @@ SCREENS = [
     ("🔌 Live Blockchain Explorer", "search", "explorer", "Live explorer", "Look up any Ethereum address on the live chain and compare it with the model."),
 ]
 SCREEN = {s[0]: s for s in SCREENS}
+METHODS = {
+    "enhanced": "GraphSAGE (this app)", "feature_gbdt": "Same features, no graph", "gat": "GAT", "gcn": "GCN",
+    "degree_baseline": "Degree baseline", "node2vec_mlp": "node2vec + MLP",
+    "adamic_adar": "Adamic-Adar", "common_neighbors": "Common Neighbors",
+}
+_LANDING_ORDER = ["🚨 Anomaly Detection", "🌐 Network Visualization", "🔮 Link Prediction", "🔌 Live Blockchain Explorer", "📊 Graph Analytics",
+                  "📈 Model Performance", "🧬 Embedding Space", "🏗️ Architecture & ML"]
 
 # question, plain answer, formula
 FLASH = {
@@ -122,9 +128,8 @@ _landing = st.components.v2.component(
     "chainintel_landing", css=SCENES_CSS + (_DIR / "landing.css").read_text(encoding="utf-8"),
     js=(_DIR / "landing.js").read_text(encoding="utf-8"),
     html=(_DIR / "landing.html").read_text(encoding="utf-8").replace("<!--cards-->", "".join(
-        f'<li><div class="pic">{_SCENES[scene]}</div><h3>{title}</h3><p>{text}</p>'
-        f'<button type="button" data-open="{value}">Open {title.lower()}</button></li>'
-        for value, _, scene, title, text in SCREENS[1:])))
+        f'<li><button type="button" data-open="{value}"><div class="pic">{_SCENES[scene]}</div><h3>{title}</h3><p>{text}</p></button></li>'
+        for value, _, scene, title, text in map(SCREEN.get, _LANDING_ORDER))))
 
 
 def page_header(value: str) -> None:
@@ -163,19 +168,10 @@ def risk_banner(level: str, text: str, color: str) -> None:
 
 @st.cache_data(show_spinner=False)
 def landing_data(_emb: np.ndarray, _edges: pd.DataFrame, _fraud: pd.DataFrame, _names: np.ndarray, _dec: dict) -> dict:
-    """Real wallets for the live graph and real model output for the example pairs."""
+    """The top of the review queue, and real model output for the example pairs."""
     pairs = _edges[["from_id", "to_id"]].astype(int)
     known, flagged = set(map(tuple, pairs.values)), set(_fraud["wallet_id"])
-    graph = nx.DiGraph()
     degree = pd.concat([pairs.from_id, pairs.to_id]).value_counts()
-    for hub in degree.index[:9]:
-        near = pairs[(pairs.from_id == hub) | (pairs.to_id == hub)].drop_duplicates().head(13)
-        graph.add_edges_from(near.values.tolist())
-    pos = nx.spring_layout(graph, seed=4, k=.32, iterations=120)
-    xy = np.array([pos[n] for n in graph])
-    xy = (xy - xy.min(0)) / np.ptp(xy, axis=0)
-    index = {n: i for i, n in enumerate(graph)}
-    nodes = [[round(float(x), 3), round(float(y), 3), graph.degree(n), int(n in flagged), str(_names[n])] for n, (x, y) in zip(graph, xy)]
 
     def score(a, b):
         return compute_link_probability(_emb[a], _emb[b], _dec)
@@ -196,12 +192,20 @@ def landing_data(_emb: np.ndarray, _edges: pd.DataFrame, _fraud: pd.DataFrame, _
             ways = [{"from": str(_names[a]), "to": str(_names[b]), "p": round(score(a, b), 4), "real": (a, b) in known,
                      "signals": [round(v, 2) for v in link_signals(_emb[a], _emb[b], _dec).values()]} for a, b in (found, found[::-1])]
             examples.append({"name": name, "ways": ways})
-    return {"nodes": nodes, "links": [[index[a], index[b]] for a, b in graph.edges], "examples": examples,
+    queue = []
+    for wallet in _fraud.sort_values("risk_score", ascending=False)["wallet_id"].head(6).astype(int):
+        sent, received = pairs[pairs.from_id == wallet], pairs[pairs.to_id == wallet]
+        partners = set(sent.to_id) | set(received.from_id)
+        queue.append({**network_data(_edges, wallet, _names, _fraud, 26), "sent": len(sent), "received": len(received),
+                      "partners": len(partners), "flagged": len(partners & flagged)})
+    return {"queue": queue, "examples": examples,
             "facts": [len(_emb), len(_edges), len(_fraud)]}
 
 
-def landing(data: dict, dark: bool):
-    return _landing(data={**data, "dark": dark}, key="landing", on_open_change=lambda: None, on_theme_change=lambda: None)
+def landing(data: dict, paper: dict, dark: bool):
+    results = [["ChainIntel Pro" if key == "enhanced" else name, paper["random"][key]["mean"][0], paper["temporal"][key]["mean"][0], paper["random"][key]["mean"][3]]
+               for key, name in METHODS.items()]
+    return _landing(data={**data, "results": results, "runs": paper["seeds"], "dark": dark}, key="landing", on_open_change=lambda: None, on_theme_change=lambda: None)
 
 
 def network_data(edges: pd.DataFrame, wallet: int, names, fraud: pd.DataFrame, cap: int = 40, hops: int = 1) -> dict | None:

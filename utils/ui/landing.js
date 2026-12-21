@@ -29,7 +29,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
   /* clicks */
   root.addEventListener('click', e => {
     const open = e.target.closest('[data-open]'), to = e.target.closest('[data-to]');
-    if (open) { open.textContent = 'Opening'; root.trigger('open', open.dataset.open); }
+    if (open) { if (open.classList.contains('btn')) open.textContent = 'Opening'; root.trigger('open', open.dataset.open); }
     if (to) $(to.dataset.to).scrollIntoView({ behavior: quiet ? 'auto' : 'smooth' });
   });
   $('theme').onclick = () => root.trigger('theme', true);
@@ -53,14 +53,14 @@ export default function ({ parentElement, data, setTriggerValue }) {
   const stretch = (letters, gap = 24) => {
     later(() => letters.forEach(n => { n.parentElement.style.width = ''; }), 950 + letters.length * gap);
     letters.forEach((n, i) => n.animate(
-    [{ fontStretch: '62%', fontWeight: 100, opacity: 0, transform: 'translateY(.35em)' }, { opacity: 1, offset: .35 }, { fontStretch: '125%', fontWeight: 900, transform: 'none', offset: .65 }, {}],
+    [{ fontWeight: 300, opacity: 0, transform: 'translateY(.28em)' }, {}],
     { duration: 900, delay: i * gap, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
   };
   const hop = (letters, back) => letters.forEach((n, i) => n.animate(
-    [{}, { transform: 'translateY(-.2em)', color: 'var(--blue)' }, {}], { duration: 520, delay: (back ? letters.length - 1 - i : i) * 26, easing: 'ease-in-out' }));
+    [{}, { color: 'var(--blue)' }, {}], { duration: 520, delay: (back ? letters.length - 1 - i : i) * 26, easing: 'ease-in-out' }));
   const fonts = (async () => {  // the font sheet itself may still be on its way, then load() finds nothing yet
     for (let i = 0; i < 25; i++) {
-      if ((await document.fonts.load('750 40px Archivo').catch(() => [])).length) return;
+      if ((await document.fonts.load('640 40px Archivo').catch(() => [])).length) return;
       await new Promise(r => setTimeout(r, 100));
     }
   })();
@@ -73,92 +73,101 @@ export default function ({ parentElement, data, setTriggerValue }) {
       done = true;
       const letters = split(el);
       el.classList.remove('wait');
-      stretch(letters, el.tagName === 'H1' ? 34 : 20);
+      stretch(letters, el.tagName === 'H1' ? 18 : 12);
       if (el.id === 'ask') ask = letters;
     }, .3));
   });
 
-  /* statement: words light up as the page scrolls past them */
-  {
-    const el = $('say'), words = el.textContent.split(' ');
-    el.replaceChildren(...words.flatMap((w, i) => { const n = document.createElement('span'); n.textContent = w; return i ? [' ', n] : [n]; }));
-    const spans = [...el.children];
-    let on = false, going = false;
-    const read = () => {
-      going = on && alive();
-      if (!going) return;
-      const box = el.getBoundingClientRect(), k = (innerHeight * .88 - box.top) / (box.height + innerHeight * .3);
-      spans.forEach((n, i) => n.classList.toggle('on', i < k * spans.length));
-      requestAnimationFrame(read);
-    };
-    if (quiet) spans.forEach(n => n.classList.add('on'));
-    else watch(el, v => { on = v; if (v && !going) read(); }, 0);
-  }
+  $('nwallets').textContent = data.facts[0].toLocaleString('en');
 
-  /* live graph: transfers travel from sender to receiver; the pointer lights up a wallet and its links */
+  /* review queue: the open wallet and its busiest partners. Walks down the list until someone takes over. */
   {
-    const cv = $('graph'), g = cv.getContext('2d'), host = cv.parentElement, N = data.nodes, L = data.links;
-    const idle = $('tip').textContent;
-    let w = 0, h = 0, on = true, going = false, hot = -1, last = 0, clock = 0, px = 0, py = 0;
-    const near = N.map((_, i) => new Set(L.flatMap(([a, b]) => a === i ? [b] : b === i ? [a] : [])));
-    const at = i => {
-      const wide = w > 900, sway = quiet ? 0 : 5, x = (wide ? .54 : .02) + N[i][0] * (wide ? .43 : .96);
-      return [w * x + Math.sin(clock * .5 + i) * sway + px * (4 + i % 5), h * (.05 + N[i][1] * .68) + Math.cos(clock * .4 + i * 2) * sway + py * (4 + i % 5)];
+    const Q = data.queue, cv = $('net'), g = cv.getContext('2d'), app = $('app'), rows = $('queue'), side = [...$('side').querySelectorAll('dd')];
+    const tint = { Critical: 4, High: 3, Medium: 2, Low: 1 }, ink = {}, idle = 'Point at a wallet', short = a => a.slice(0, 10) + '…' + a.slice(-6);
+    let w = 0, h = 0, now = 0, open = 0, clock = 0, last = 0, on = false, going = false, hot = -1, mine = false;
+    const paint = level => tint[level] ? `var(--risk${tint[level]})` : 'var(--node)';
+    const colours = () => { const s = getComputedStyle(root); ['blue', 'in', 'node', 'ink', 'card', 'risk1', 'risk2', 'risk3', 'risk4'].forEach(n => { ink[n] = s.getPropertyValue('--' + n).trim(); }); };
+    const at = i => {  // two rings, wider than tall like the frame, opening from the middle
+      if (!i) return [w / 2, h / 2];
+      const n = Q[now].nodes.length - 1, a = (i - 1) / n * Math.PI * 2 - Math.PI / 2, far = (i % 2 ? .43 : .28) * Math.min(1, Math.max(0, open * 1.5 - i / n * .5));
+      return [w / 2 + Math.cos(a) * Math.min(w * far, h * far * 1.75), h / 2 + Math.sin(a) * h * far];
     };
-    const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); };
+    const disc = (x, y, r, c) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); };
     const draw = () => {
+      const { nodes, links } = Q[now], P = nodes.map((_, i) => at(i)), most = Math.max(...links.map(l => l[2]));
       g.clearRect(0, 0, w, h);
-      const P = N.map((_, i) => at(i)), dim = w > 900 ? 1 : .4;
-      L.forEach(([a, b], k) => {
-        const lit = hot === a || hot === b, faint = hot >= 0 && !lit;
-        g.strokeStyle = lit ? 'rgba(111,177,255,.85)' : `rgba(130,160,215,${(faint ? .07 : .24) * dim})`;
-        g.lineWidth = lit ? 1.6 : 1;
-        g.beginPath(); g.moveTo(...P[a]); g.lineTo(...P[b]); g.stroke();
-        const q = (clock * .22 + k * .377) % 3;
-        if (q < 1 && !faint) {
-          g.fillStyle = `rgba(190,221,255,${Math.sin(q * Math.PI) * dim})`;
-          dot(P[a][0] + (P[b][0] - P[a][0]) * q, P[a][1] + (P[b][1] - P[a][1]) * q, 2.4); g.fill();
-        }
+      links.forEach(([a, b, n], k) => {
+        const lit = hot < 0 || hot === a || hot === b, c = a ? ink.in : ink.blue, [ax, ay] = P[a], [bx, by] = P[b];
+        g.globalAlpha = lit ? .6 : .12; g.strokeStyle = c; g.lineWidth = 1.2 + 3 * Math.sqrt((n - 1) / most);
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+        const q = (clock * .3 + k * .377) % 1.7;
+        if (!quiet && q < 1 && lit) { g.globalAlpha = Math.sin(q * Math.PI); disc(ax + (bx - ax) * q, ay + (by - ay) * q, 3, c); }
       });
-      N.forEach(([, , links, odd], i) => {
-        const lit = hot < 0 || hot === i || near[hot].has(i), r = 3 + Math.min(9, Math.sqrt(links) * 1.7);
-        g.globalAlpha = (lit ? 1 : .2) * dim;
-        g.fillStyle = odd ? '#ff7a7f' : i === hot ? '#fff' : '#6fb1ff';
-        dot(...P[i], r); g.fill();
-        if (odd) { g.strokeStyle = '#ff7a7f'; g.lineWidth = 1.2; dot(...P[i], r + 4 + (quiet ? 0 : Math.sin(clock * 2 + i) * 1.5)); g.stroke(); }
+      nodes.forEach((n, i) => {
+        g.globalAlpha = hot < 0 || hot === i || !i ? 1 : .35;
+        const r = i ? Math.min(12, 4.5 + Math.sqrt(n.degree) * .3) : 17;
+        disc(...P[i], r + 2.5, ink.card);
+        disc(...P[i], r, tint[n.level] ? ink['risk' + tint[n.level]] : ink.node);
+        if (!i || i === hot) { g.beginPath(); g.arc(...P[i], r + 5, 0, 7); g.strokeStyle = ink.ink; g.lineWidth = 1.5; g.stroke(); }
       });
       g.globalAlpha = 1;
     };
+    const show = i => {
+      now = i; open = quiet ? 1 : 0; hot = -1;
+      const x = Q[i], v = [x.nodes[0].score, x.sent, x.received, x.partners, x.flagged];
+      [...rows.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+      $('addr').textContent = x.nodes[0].address;
+      $('lvl').textContent = x.nodes[0].level;
+      $('lvl').style.setProperty('--c', paint(x.nodes[0].level));
+      $('tip').textContent = idle;
+      grow(700, k => { if (now === i) side.forEach((d, n) => { d.textContent = Math.round(v[n] * k).toLocaleString('en'); }); });
+      if (quiet) { colours(); draw(); }
+    };
+    const take = () => { mine = true; app.classList.remove('auto'); };
+    rows.append(...Q.map((x, i) => {
+      const b = document.createElement('button'), a = document.createElement('code'), l = document.createElement('span'), s = document.createElement('span'), n = x.nodes[0];
+      b.type = 'button'; a.textContent = short(n.address); s.textContent = n.score;
+      l.className = 'lvl'; l.textContent = n.level; l.style.setProperty('--c', paint(n.level));
+      b.append(a, l, s);
+      b.onclick = () => { take(); show(i); };
+      // the line under the open row fills, then the next row opens
+      b.addEventListener('animationend', () => { if (!mine) show((i + 1) % (innerWidth <= 600 ? 4 : Q.length)); });
+      return b;
+    }));
+    $('count').textContent = `${data.facts[2].toLocaleString('en')} wallets flagged`;
+    $('look').onclick = () => { $('look').textContent = 'Opening'; root.trigger('open', '🌐 Network Visualization|' + Q[now].nodes[0].id); };
+    if (!quiet) app.classList.add('auto');
     const loop = t => {
       going = on && !document.hidden && alive();
       if (!going) return;
-      if (t - last > 30) { if (!still()) clock += Math.min(.06, (t - last) / 1000); last = t; draw(); }
+      const s = Math.min(.05, (t - last) / 1000);
+      last = t;
+      if (!still()) clock += s;
+      open = Math.min(1, open + s * 1.5);
+      colours(); draw();
       requestAnimationFrame(loop);
     };
-    const wake = () => { if (!quiet && !going && on) { going = true; requestAnimationFrame(loop); } };
-    const size = () => {
-      const d = Math.min(devicePixelRatio || 1, 1.5);
-      w = host.clientWidth; h = host.clientHeight; cv.width = w * d; cv.height = h * d;
-      g.setTransform(d, 0, 0, d, 0, 0);
-      draw();
-    };
-    new ResizeObserver(size).observe(host);
-    size();
-    watch(host, v => { on = v; wake(); }, 0);
+    const wake = () => { if (!quiet && on && !going) { going = true; last = performance.now(); requestAnimationFrame(loop); } };
+    show(0);
+    new ResizeObserver(() => {
+      const d = Math.min(devicePixelRatio || 1, 2);
+      w = cv.clientWidth; h = cv.clientHeight; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+      colours(); draw();
+    }).observe(cv);
+    watch(cv, v => { on = v; wake(); });
     onShow(wake);
-    host.addEventListener('pointermove', e => {
-      const box = cv.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top, was = hot;
-      if (!quiet && !still()) { px = x / w - .5; py = y / h - .5; }
-      let best = 26;
+    cv.addEventListener('pointermove', e => {
+      const b = cv.getBoundingClientRect(), was = hot;
+      let near = 20;
       hot = -1;
-      N.forEach((_, i) => { const [a, b] = at(i), d = Math.hypot(a - x, b - y); if (d < best) { best = d; hot = i; } });
+      Q[now].nodes.forEach((_, i) => { const [x, y] = at(i), d = Math.hypot(x - e.clientX + b.left, y - e.clientY + b.top); if (d < near) { near = d; hot = i; } });
       if (hot === was) return;
-      const n = N[hot];
-      $('tip').textContent = n ? `${n[4]}: ${n[2]} ${n[2] === 1 ? 'link' : 'links'} shown${n[3] ? ', flagged as unusual' : ''}` : idle;
+      if (hot >= 0) take();
+      const n = Q[now].nodes[hot];
+      $('tip').textContent = n ? short(n.address) + (tint[n.level] ? ', ' + n.level.toLowerCase() : ', not flagged') : idle;
       if (quiet) draw();
     });
-    host.addEventListener('pointerleave', () => { hot = -1; $('tip').textContent = idle; if (quiet) draw(); });
-    wake();
+    cv.addEventListener('pointerleave', () => { hot = -1; $('tip').textContent = idle; if (quiet) draw(); });
   }
 
   /* example: plays through the pairs until someone picks one */
@@ -191,7 +200,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
     const disc = (x, y, r, fill, line) => { g.beginPath(); g.arc(x, y, r, 0, 7); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.stroke(); } };
     const stage = () => {
       g.clearRect(0, 0, w, h);
-      const r = Math.min(34, w * .07), a = r + 14, b = w - r - 14, y = h * .52, bend = h * .36;
+      const r = Math.min(26, w * .07), a = r + 14, b = w - r - 14, y = h * .52, bend = h * .36;
       const path = (q, n) => [a + (b - a) * q, y + (n - 1) * bend * Math.sin(q * Math.PI)];
       for (let n = 0; n < 3; n++) {
         g.beginPath();
@@ -252,7 +261,8 @@ export default function ({ parentElement, data, setTriggerValue }) {
       decode($('to'), x.to, mine);
       if (quiet) settle(); else hop(ask, way);
       $('picks').classList.toggle('play', !touched && !quiet);
-      $('answer').textContent = '';
+      $('answer').textContent = $('verdict').textContent = '';
+      $('p').textContent = '0.000';
       $('fill').style.transform = 'scaleX(0)';
       rows.forEach((r, i) => {
         r.querySelector('i').style.setProperty('--v', 0);
@@ -295,55 +305,36 @@ export default function ({ parentElement, data, setTriggerValue }) {
     show();
   }
 
-  /* counting */
+  /* results: one bar per method, measured from 0.5, which is guessing */
   {
-    const dd = [...$('facts').querySelectorAll('dd')];
-    const put = k => dd.forEach((d, i) => { d.textContent = Math.round(data.facts[i] * k).toLocaleString('en'); });
-    let done = false;
-    put(1);
-    watch($('facts'), v => { if (v && !done) { done = true; grow(1300, put); } }, .4);
-  }
-
-  /* endless row: three copies side by side, the view stays inside the middle one */
-  {
-    const rail = $('rail'), cards = [...rail.children], step = () => cards[1].offsetLeft - cards[0].offsetLeft;
-    if (quiet) {
-      $('prev').onclick = () => rail.scrollBy({ left: -step() });
-      $('next').onclick = () => rail.scrollBy({ left: step() });
-    } else {
-      for (let n = 0; n < 2; n++) rail.append(...cards.map(c => {
-        const copy = c.cloneNode(true);
-        copy.setAttribute('aria-hidden', 'true');
-        copy.querySelector('button').tabIndex = -1;
-        return copy;
-      }));
-      let x = 0, push = 0, speed = 0, last = 0, touched = 0, over = false, on = false, going = false;
-      const hands = () => { touched = performance.now(); push = 0; };
-      ['touchstart', 'touchmove', 'wheel', 'focusin'].forEach(e => rail.addEventListener(e, hands, { passive: true }));
-      rail.addEventListener('pointerenter', e => { over = e.pointerType === 'mouse'; });
-      rail.addEventListener('pointerleave', () => { over = false; });
-      $('prev').onclick = () => { push -= step(); touched = 0; };
-      $('next').onclick = () => { push += step(); touched = 0; };
-      const move = t => {
-        going = on && !document.hidden && alive();
-        if (!going) return;
-        const s = Math.min(.05, (t - last) / 1000), r = step() * cards.length;
-        last = t;
-        if (touched && t - touched < 1600) x = rail.scrollLeft;  // someone is swiping: follow, then carry on
-        else if (r > 0) {
-          speed += ((still() || over ? 0 : 46) - speed) * Math.min(1, s * 4);
-          const part = push * Math.min(1, s * 7);
-          push = Math.abs(push) < .5 ? 0 : push - part;
-          x += speed * s + part;
-          x = r + ((x - r) % r + r) % r;
-          rail.scrollLeft = x;
-        }
-        requestAnimationFrame(move);
-      };
-      const wake = () => { if (on && !going) { going = true; last = performance.now(); requestAnimationFrame(move); } };
-      watch(rail, v => { on = v; wake(); }, 0);
-      onShow(wake);
-    }
+    const tests = [
+      ['Random split', 'Real transfers the model never saw, ranked against random pairs. The lead over the same features without the graph is small.'],
+      ['Later transfers', 'The model learns from earlier transfers and is tested on later ones. This is closer to real use.'],
+      ['Hardest test', 'The false pairs are built from real, active senders and receivers. Every method falls close to guessing, so do not read a score as a forecast.']];
+    let test = 0, seen = quiet;
+    const items = data.results.map(([name], i) => {
+      const li = document.createElement('li'), n = document.createElement('span');
+      n.textContent = name; li.append(n, document.createElement('i'), document.createElement('b'));
+      if (!i) li.className = 'us';
+      return li;
+    });
+    $('bars').append(...items);
+    const show = () => {
+      items.forEach((li, i) => {
+        const v = data.results[i][test + 1];
+        li.querySelector('b').textContent = v.toFixed(3);
+        li.querySelector('i').style.setProperty('--v', seen ? Math.max(0, (v - .5) * 2) : 0);
+      });
+      [...$('seg').children].forEach((b, i) => b.setAttribute('aria-pressed', i === test));
+      $('note').textContent = `${tests[test][1]} Scores are ROC-AUC, the mean of ${data.runs} runs.`;
+    };
+    $('seg').append(...tests.map(([name], i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = name; b.onclick = () => { test = i; show(); };
+      return b;
+    }));
+    show();
+    watch($('bars'), v => { if (v && !seen) { seen = true; show(); } }, .2);
   }
 
   /* steps: the line under a step fills, then the next one starts */
@@ -365,6 +356,6 @@ export default function ({ parentElement, data, setTriggerValue }) {
   $('pause').onclick = () => {
     const v = root.classList.toggle('still');
     $('pause').setAttribute('aria-pressed', v);
-    $('pause').setAttribute('aria-label', v ? 'Play animations' : 'Pause animations');
+    $('pause').textContent = v ? 'Play motion' : 'Pause motion';
   };
 }

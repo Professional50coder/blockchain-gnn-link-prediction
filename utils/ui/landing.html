@@ -1,47 +1,65 @@
 <div class="lp">
-<header class="nav"><b class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/><path d="M9 21L16 10L23 21"/><circle cx="9" cy="21" r="3.4"/><circle cx="16" cy="10" r="3.4"/><circle cx="23" cy="21" r="3.4"/></svg>ChainIntel Pro</b>
-<nav aria-label="Page"><button type="button" data-to="try">Try it</button><button type="button" data-to="screens">Screens</button><button type="button" data-to="steps">How it works</button><button type="button" data-to="limits">Limits</button></nav>
-<button type="button" class="btn quiet small" id="theme"></button><button type="button" class="btn main small" data-open="🏠 Overview">Open the dashboard</button></header>
+<header class="nav"><div class="wrap"><button type="button" class="brand" data-to="top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M9 21L16 10L23 21"/><circle cx="9" cy="21" r="3.2"/><circle cx="16" cy="10" r="3.2"/><circle cx="23" cy="21" r="3.2"/></svg>ChainIntel Pro</button>
+<nav aria-label="Page"><button type="button" data-to="try">Transfer check</button><button type="button" data-to="screens">Screens</button><button type="button" data-to="results">Results</button><button type="button" data-to="steps">Method</button><button type="button" data-to="facts">Hosting and data</button></nav>
+<button type="button" class="btn line small" id="theme"></button><button type="button" class="btn main small" data-open="🏠 Overview">Open the dashboard</button></div></header>
 
-<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="wrap">
-<h1>Read the links between Ethereum wallets</h1>
-<div class="lead"><p>ChainIntel Pro learns from recorded transfers. It scores how plausible a transfer between two wallets is, and finds the wallets that behave unlike the rest.</p>
-<div class="acts"><button type="button" class="btn main" data-open="🏠 Overview">Open the dashboard</button><button type="button" class="btn quiet" data-to="try">Try a real pair</button></div></div>
-<p class="tip" id="tip" role="status">Point at the graph. These are real wallets from the dataset.</p>
+<section class="hero" id="top"><div class="wrap">
+<div class="intro"><h1>Ethereum wallet analytics for risk teams</h1>
+<div><p>ChainIntel Pro ranks <b id="nwallets">thousands of</b> wallets by how unusual they are, shows who each one deals with, and scores how plausible a transfer between two wallets is.</p>
+<div class="acts"><button type="button" class="btn main" data-open="🏠 Overview">Open the dashboard</button><button type="button" class="btn line" data-to="results">See the results</button></div></div></div>
+<div class="app" id="app"><div class="bar"><b>Review queue</b><span id="count"></span><button type="button" id="pause" aria-pressed="false">Pause motion</button></div>
+<div class="body"><div class="queue"><div class="cols" aria-hidden="true"><span>Wallet</span><span>Level</span><span>Score</span></div><div id="queue" role="group" aria-label="Most unusual wallets"></div></div>
+<div class="detail"><div class="id"><code id="addr"></code><span class="lvl" id="lvl"></span></div>
+<canvas id="net" role="img" aria-label="Wallets this one sends to and receives from"></canvas>
+<ul class="legend"><li class="out">Sent</li><li class="in">Received</li><li class="tip" id="tip"></li></ul></div>
+<div class="side"><dl id="side"><div><dt>Unusual score</dt><dd></dd></div><div><dt>Transfers sent</dt><dd></dd></div><div><dt>Transfers received</dt><dd></dd></div><div><dt>Partners</dt><dd></dd></div><div><dt>Flagged partners</dt><dd></dd></div></dl><button type="button" class="btn line small" id="look">Open this wallet</button></div></div></div>
 </div></section>
 
-<section class="demo" id="try"><div class="wrap"><div class="sheet">
-<header><h2 id="ask">Would this wallet send to that one?</h2><button type="button" class="btn line small" id="swap">Swap direction</button></header>
-<div class="picks" id="picks" role="group" aria-label="Example pairs"></div>
-<div class="stage"><canvas id="flow" aria-hidden="true"></canvas><div class="ends"><div><span>Sender</span><code id="from"></code></div><div><span>Receiver</span><code id="to"></code></div></div></div>
-<div class="two"><div class="score"><h3>What the model weighs</h3><ul id="signals"><li><span>Pair match</span><b></b><i></i></li><li><span>Sender activity</span><b></b><i></i></li><li><span>Receiver activity</span><b></b><i></i></li></ul></div>
-<div class="reply"><p class="answer" id="answer"></p><div class="total"><strong id="p">0.000</strong><div class="track"><i id="fill"></i></div></div><p class="verdict" id="verdict" role="status"></p></div></div>
-<p class="key">The more dots reach the receiver, the higher the score.</p>
-</div></div></section>
+<section class="alt" id="try"><div class="wrap demo">
+<div class="ask"><h2 id="ask">Would this wallet send to that one?</h2><p>Pick a real pair. The score weighs how well the two wallets match and how active each one is.</p>
+<div class="picks" id="picks" role="group" aria-label="Example pairs"></div><button type="button" class="btn line small" id="swap">Swap direction</button></div>
+<div class="panel"><div class="ends"><div><span>Sender</span><code id="from"></code></div><div><span>Receiver</span><code id="to"></code></div></div>
+<canvas id="flow" aria-hidden="true"></canvas>
+<div class="two"><ul id="signals"><li><span>Pair match</span><b></b><i></i></li><li><span>Sender activity</span><b></b><i></i></li><li><span>Receiver activity</span><b></b><i></i></li></ul>
+<div class="reply"><p class="answer" id="answer"></p><div class="total"><strong id="p">0.000</strong><div class="track"><i id="fill"></i></div></div><p id="verdict" role="status"></p></div></div></div>
+</div></section>
 
-<section class="facts" aria-label="The dataset"><div class="wrap">
-<p class="say" id="say">Every transfer draws a line between two wallets. Follow enough lines and you can see which wallets behave alike, and which do not.</p><dl id="facts"><div><dt>wallets in the graph</dt><dd></dd></div><div><dt>recorded transfers</dt><dd></dd></div><div><dt>wallets flagged as unusual</dt><dd></dd></div></dl></div></section>
+<section id="screens"><div class="wrap"><h2>Eight screens for one wallet graph</h2><ul class="grid"><!--cards--></ul></div></section>
 
-<section id="screens"><div class="wrap head"><h2>Eight ways to look at the same graph</h2><div class="arrows"><button type="button" id="pause" aria-pressed="false" aria-label="Pause animations"></button><button type="button" id="prev" aria-label="Previous screens">←</button><button type="button" id="next" aria-label="Next screens">→</button></div></div>
-<ul class="rail" id="rail"><!--cards--></ul></section>
+<section class="alt" id="results"><div class="wrap"><div class="head"><h2>Results against seven other methods</h2><div class="seg" id="seg" role="group" aria-label="Test"></div></div>
+<div class="chart"><ol id="bars"></ol><div class="axis" aria-hidden="true"><span>0.5, guessing</span><span>1.0, perfect</span></div></div>
+<p class="note" id="note" role="status"></p></div></section>
 
-<section id="steps" class="steps"><div class="wrap panel"><div><h2>How a transfer becomes a score</h2><ol id="list">
+<section id="steps" class="steps"><div class="wrap"><div><h2>How a transfer becomes a score</h2><ol id="list">
 <li><button type="button"><b>Collect</b><span>Transfers recorded on Ethereum in two short windows become a graph.</span></button></li>
 <li><button type="button"><b>Describe</b><span>Each wallet gets eight facts, such as how much it sent and how many wallets it deals with.</span></button></li>
 <li><button type="button"><b>Look around</b><span>The model mixes in the facts of a wallet’s neighbours, then of their neighbours.</span></button></li>
 <li><button type="button"><b>Score the pair</b><span>A sender and a receiver are compared, and direction counts.</span></button></li>
-<li><button type="button"><b>Find the odd ones</b><span>The two per cent of wallets least like the others are marked for a person to look at.</span></button></li></ol></div>
+<li><button type="button"><b>Flag for review</b><span>The two per cent of wallets least like the others go to a person to check.</span></button></li></ol></div>
 <svg class="scene" id="scene" viewBox="0 0 420 340" aria-hidden="true">
 <g class="wires"><path d="M210 170L95 85"/><path d="M210 170L75 215"/><path d="M210 170L190 300"/><path d="M210 170L320 90"/><path d="M95 85L40 40"/><path d="M320 90L385 50"/></g><path class="pairline" d="M210 170L345 235"/>
 <g class="far"><circle cx="40" cy="40" r="10"/><circle cx="385" cy="50" r="10"/></g><g class="near"><circle cx="95" cy="85" r="14"/><circle cx="75" cy="215" r="14"/><circle cx="190" cy="300" r="14"/><circle cx="320" cy="90" r="14"/></g>
-<circle class="me" cx="210" cy="170" r="24"/><circle class="other" cx="345" cy="235" r="18"/><g class="odd2"><circle cx="350" cy="312" r="11"/><circle class="halo" cx="350" cy="312" r="20"/></g>
+<circle class="me" cx="210" cy="170" r="24"/><circle class="other" cx="345" cy="235" r="18"/><g class="odd2"><circle cx="350" cy="312" r="11"/><circle class="halo" cx="350" cy="312" r="18"/></g>
 <g class="bits"><rect x="172" y="206" width="6" height="22" rx="2"/><rect x="182" y="212" width="6" height="16" rx="2"/><rect x="192" y="200" width="6" height="28" rx="2"/><rect x="202" y="216" width="6" height="12" rx="2"/><rect x="212" y="208" width="6" height="20" rx="2"/><rect x="222" y="214" width="6" height="14" rx="2"/><rect x="232" y="203" width="6" height="25" rx="2"/><rect x="242" y="211" width="6" height="17" rx="2"/></g></svg></div></section>
 
-<section id="limits" class="limits"><div class="wrap"><h2>What it cannot tell you</h2><div>
+<section class="alt" id="facts"><div class="wrap"><h2>Hosting, data and source code</h2><dl class="spec">
+<div><dt>Data used</dt><dd>Public Ethereum transfers from Google BigQuery. No names, emails or customer records.</dd></div>
+<div><dt>Hosting</dt><dd>Runs on an ordinary CPU server. The dashboard loads a trained model from files and needs no GPU.</dd></div>
+<div><dt>Outside services</dt><dd>Only the live explorer looks up wallets elsewhere. It sends the address you enter to Etherscan and an Ethereum node.</dd></div>
+<div><dt>API keys</dt><dd>Read from the server’s environment, never typed into the dashboard.</dd></div>
+<div><dt>Export</dt><dd>Scores, flagged wallets and investigations download as CSV files.</dd></div>
+<div><dt>Testing</dt><dd>Automated tests run on every change, on Python 3.11 and 3.12. Code and results are on <a href="https://github.com/Professional50coder/blockchain-gnn-link-prediction" target="_blank" rel="noopener">GitHub</a>.</dd></div></dl></div></section>
+
+<section id="limits"><div class="wrap faq"><h2>Questions about the scores</h2><div>
 <details open><summary>Is a flagged wallet a criminal?</summary><p>No. The data has no fraud labels. Flagged means unusual, and a person has to decide what it means.</p></details>
 <details><summary>Does a high score mean a transfer will happen?</summary><p>No. The score separates real pairs from random pairs well. When both wallets are already active, it does little better than guessing.</p></details>
 <details><summary>How recent is the data?</summary><p>The model learned from two short windows, 15 August 2023 and 9 February 2026. The live explorer reads the chain as it is now.</p></details>
+<details><summary>Can it score a wallet it has not seen?</summary><p>Not yet. The live explorer shows its balance and transfers, but a score needs the wallet to be in the training data.</p></details>
 </div></div></section>
 
-<footer><div class="wrap"><h2>Start with the wallets that stand out</h2><button type="button" class="btn main" data-open="🚨 Anomaly Detection">Open anomaly detection</button></div></footer>
+<footer><div class="wrap"><div class="close"><h2>Start with the most unusual wallets</h2><button type="button" class="btn main" data-open="🚨 Anomaly Detection">Open the review queue</button></div>
+<div class="foot"><p><b>ChainIntel Pro</b>Research software. Not financial or legal advice.</p>
+<div><b>Dashboard</b><button type="button" data-open="🔮 Link Prediction">Link prediction</button><button type="button" data-open="🌐 Network Visualization">Network view</button><button type="button" data-open="🔌 Live Blockchain Explorer">Live explorer</button></div>
+<div><b>Evidence</b><button type="button" data-open="📈 Model Performance">Model performance</button><button type="button" data-open="🏗️ Architecture &amp; ML">Architecture</button><a href="https://github.com/Professional50coder/blockchain-gnn-link-prediction/blob/main/paper_results.md" target="_blank" rel="noopener">Full result tables</a></div>
+<div><b>Project</b><a href="https://github.com/Professional50coder/blockchain-gnn-link-prediction" target="_blank" rel="noopener">Source code</a><a href="https://github.com/Professional50coder/blockchain-gnn-link-prediction/blob/main/docs/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a><a href="https://github.com/Professional50coder/blockchain-gnn-link-prediction/issues" target="_blank" rel="noopener">Report a problem</a></div></div></div></footer>
 </div>

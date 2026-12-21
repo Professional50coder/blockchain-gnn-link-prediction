@@ -20,7 +20,7 @@ import plotly.express as px
 # ── Utils modules ─────────────────────────────────────────────────────────
 from utils.theme import LEVELS, get_palette, inject_css, landing_css
 from utils.ui import (
-    SCREEN, SCREENS, flash_cards, landing, landing_data, likelihood, link_meter, network, network_data, page_header, risk_banner,
+    METHODS, SCREEN, SCREENS, flash_cards, landing, landing_data, likelihood, link_meter, network, network_data, page_header, risk_banner,
 )
 from utils.ml_utils import (
     normalise_fraud_score, risk_label,
@@ -169,12 +169,15 @@ FRAUD_IDS: set = set(fraud_df["wallet_id"].tolist()) if "wallet_id" in fraud_df.
 # ═══════════════════════════════════════════════
 if not st.session_state.entered:
     landing_css()
-    choice = landing(landing_data(embeddings, edges, fraud_df, le.classes_, DECODER), st.session_state.dark_mode)
+    choice = landing(landing_data(embeddings, edges, fraud_df, le.classes_, DECODER), PAPER, st.session_state.dark_mode)
     if choice.theme:
         flip_theme()
         st.rerun()
-    if choice.open in SCREEN:
-        set_state(entered=True, nav=choice.open)
+    screen, _, wallet = (choice.open or "").partition("|")
+    if screen in SCREEN:
+        set_state(entered=True, nav=screen)
+        if wallet.isdigit():
+            set_state(viz_wid=int(wallet))
         st.rerun()
     st.stop()
 
@@ -919,17 +922,12 @@ link-prediction score. There are no fraud labels in the data, so it says nothing
 
     st.markdown("---")
     st.markdown("### Compared with other methods")
-    _names = {
-        "enhanced": "GraphSAGE (this app)", "feature_gbdt": "Same features, no graph", "gat": "GAT", "gcn": "GCN",
-        "degree_baseline": "Degree baseline", "node2vec_mlp": "node2vec + MLP",
-        "adamic_adar": "Adamic-Adar", "common_neighbors": "Common Neighbors",
-    }
     _table = pd.DataFrame([{
         "Method": name,
         "Random split":    PAPER["random"][key]["mean"][0],
         "Temporal split":  PAPER["temporal"][key]["mean"][0],
         "Matched pairs":   PAPER["random"][key]["mean"][3],
-    } for key, name in _names.items()])
+    } for key, name in METHODS.items()])
     chart(plot_method_comparison(_table, dark=st.session_state.dark_mode))
     with st.expander("See the numbers"):
         st.dataframe(_table, width='stretch', hide_index=True, column_config={
