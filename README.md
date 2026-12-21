@@ -26,6 +26,10 @@ How to read this honestly:
 - The embeddings shipped with the dashboard come from an older, smaller graph (25,542 nodes, 29,023 edges) and were **not** retrained with this protocol. Their saved ROC-AUC (1.0) is inflated by feature leakage and is labelled as such in the app. See [Limits](#limits).
 - There are no ground-truth fraud labels in this repository, so there is **no fraud-detection accuracy to report**. The 507 flagged wallets are Isolation Forest outliers (contamination fixed at 2%), not confirmed illicit addresses.
 
+## Baselines and ablation 🧪
+
+[`paper_experiments.py`](paper_experiments.py) adds richer wallet features, an enhanced GraphSAGE, five baselines and an ablation study. Results are in [`paper_results.md`](paper_results.md). Read the headline score together with the two controls there (a feature-only model and matched negatives): it mostly reflects which wallets are active or new, not who pays whom.
+
 ## Worked example 🔍
 
 Using the committed artifacts (`node_embeddings.npy`, `fraudulent_wallets.csv`):
