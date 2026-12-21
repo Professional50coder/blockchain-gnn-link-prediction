@@ -5,11 +5,10 @@ import logging
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.express as px
 import networkx as nx
 
 from utils.theme import DARK, LIGHT
-from utils.ml_utils import risk_color_hex
+from utils.ml_utils import link_signals
 
 logger = logging.getLogger(__name__)
 
@@ -22,82 +21,15 @@ def _p(dark: bool) -> dict:
 
 def plot_loss_curve(loss_history: np.ndarray, dark: bool = True) -> go.Figure:
     p = _p(dark)
-    epochs     = list(range(1, len(loss_history) + 1))
-    best_epoch = int(np.argmin(loss_history)) + 1
-    best_loss  = float(loss_history[best_epoch - 1])
-    init_loss  = float(loss_history[0])
-    final_loss = float(loss_history[-1])
-    reduction  = (init_loss - final_loss) / init_loss * 100
-
-    fig = go.Figure()
-    # Shaded area + main line
-    fig.add_trace(go.Scatter(
-        x=epochs, y=loss_history, mode="lines", name="Training Loss",
-        line=dict(color=p["primary"], width=2.5),
-        fill="tozeroy",
-        fillcolor=f"rgba({'88,166,255' if dark else '9,105,218'},0.07)",
-        hovertemplate=(
-            "<b>Training Epoch %{x}</b><br>"
-            "BCE Loss: %{y:,.3f}<br>"
-            "<span style='color:#8b949e;font-size:11px;'>"
-            "L = −[y·log(ŷ) + (1−y)·log(1−ŷ)]<br>"
-            "y=true label · ŷ=predicted probability"
-            "</span><extra></extra>"
-        ),
-    ))
-    # Best epoch star marker
-    fig.add_trace(go.Scatter(
-        x=[best_epoch], y=[best_loss],
-        mode="markers", name=f"Best (epoch {best_epoch})",
-        marker=dict(color=p["success"], size=12, symbol="star",
-                    line=dict(color=p["bg"], width=1.5)),
-        hovertemplate=(
-            f"<b>⭐ Best Epoch: {best_epoch}</b><br>"
-            f"Minimum BCE Loss: {best_loss:,.3f}<br>"
-            f"Reduction from start: {(init_loss - best_loss)/init_loss*100:.1f}%<extra></extra>"
-        ),
-    ))
-    # Initial loss annotation (top-left)
-    fig.add_annotation(
-        x=1, y=init_loss,
-        text=f"Start: {init_loss:,.0f}",
-        showarrow=True, arrowhead=2, ax=50, ay=0,
-        font=dict(color=p["warning"], size=11),
-        bgcolor=p["card"], bordercolor=p["warning"], borderwidth=1,
-    )
-    # Best epoch annotation
-    fig.add_annotation(
-        x=best_epoch, y=best_loss,
-        text=f"Best: {best_loss:.1f}",
-        showarrow=True, arrowhead=2, ax=45, ay=-38,
-        font=dict(color=p["success"], size=11),
-        bgcolor=p["card"], bordercolor=p["success"], borderwidth=1,
-    )
-    # Final loss annotation
-    fig.add_annotation(
-        x=epochs[-1], y=final_loss,
-        text=f"Final: {final_loss:.1f}",
-        showarrow=True, arrowhead=2, ax=-60, ay=-30,
-        font=dict(color=p["primary"], size=11),
-        bgcolor=p["card"], bordercolor=p["border"], borderwidth=1,
-    )
-    # Reduction callout (centre of chart)
-    mid_epoch = len(epochs) // 2
-    fig.add_annotation(
-        xref="paper", yref="paper", x=0.5, y=0.72,
-        text=f"▼ {reduction:.0f}% loss reduction over {len(epochs)} epochs",
-        showarrow=False,
-        font=dict(color=p["text_muted"], size=10),
-        bgcolor="rgba(0,0,0,0)",
-    )
-    fig.update_layout(
-        title=f"GNN Training Loss (GraphSAGE) — {len(epochs)} Epochs",
-        xaxis_title="Epoch", yaxis_title="Loss",
-        hovermode="x unified", template=p["plotly"], height=360,
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(t=40, b=40, l=40, r=20),
-        legend=dict(orientation="h", yanchor="top", y=1.08, xanchor="right", x=1),
-    )
+    epochs = list(range(1, len(loss_history) + 1))
+    best = int(np.argmin(loss_history))
+    fig = go.Figure(go.Scatter(x=epochs, y=loss_history, mode="lines", line=dict(color=p["primary"], width=2.5),
+                               hovertemplate="Epoch %{x}<br>Loss %{y:.3f}<extra></extra>"))
+    fig.add_trace(go.Scatter(x=[epochs[0], epochs[best]], y=[loss_history[0], loss_history[best]], mode="markers+text", cliponaxis=False,
+                             text=[f"  start {loss_history[0]:.3f}", f"lowest {loss_history[best]:.3f}"], textposition=["middle right", "bottom left"],
+                             textfont=dict(color=p["text"], size=13), marker=dict(color=p["primary"], size=9, line=dict(color=p["card"], width=2)), hoverinfo="skip"))
+    fig.update_layout(template=p["plotly"], height=380, showlegend=False, margin=dict(t=30, b=50, l=60, r=30),
+                      xaxis=dict(title="Epoch", showgrid=False), yaxis=dict(title="Loss", rangemode="tozero"))
     return fig
 
 
@@ -105,95 +37,17 @@ def plot_loss_curve(loss_history: np.ndarray, dark: bool = True) -> go.Figure:
 
 def plot_roc_curve(fpr, tpr, auc_score: float, dark: bool = True) -> go.Figure:
     p = _p(dark)
-    auc_color = p["success"] if auc_score >= 0.9 else (p["warning"] if auc_score >= 0.7 else p["danger"])
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=fpr, y=tpr, mode="lines",
-        name=f"Isolation Forest (AUC = {auc_score:.4f})",
-        line=dict(color=p["primary"], width=2.5),
-        fill="tozeroy",
-        fillcolor=f"rgba({'88,166,255' if dark else '9,105,218'},0.12)",
-        hovertemplate=(
-            "<b>ROC Operating Point</b><br>"
-            "FPR = FP / (FP + TN) : %{x:.4f}<br>"
-            "TPR = TP / (TP + FN) : %{y:.4f}<br>"
-            "<i style='color:#8b949e;font-size:11px;'>"
-            "Sensitivity = Recall = Hit Rate = TPR<br>"
-            "Specificity = TN / (TN + FP) = 1 − FPR"
-            "</i><extra></extra>"
-        ),
-    ))
-    fig.add_trace(go.Scatter(
-        x=[0, 1], y=[0, 1], mode="lines",
-        name="Random (AUC = 0.50)",
-        line=dict(color=p["text_muted"], width=1.5, dash="dash"),
-        hoverinfo="skip",
-    ))
-    # AUC badge — top-left near the perfect curve
-    fig.add_annotation(
-        x=0.04, y=0.96, xref="paper", yref="paper",
-        text=f"AUC = {auc_score:.4f}",
-        showarrow=False,
-        font=dict(color=auc_color, size=15, family="JetBrains Mono, monospace"),
-        bgcolor=p["card"], bordercolor=auc_color, borderwidth=1.5,
-        borderpad=8,
-    )
-    quality = ("Perfect separation" if auc_score >= 0.99 else
-               "Excellent" if auc_score >= 0.9 else
-               "Good" if auc_score >= 0.7 else "Moderate")
-    fig.add_annotation(
-        x=0.04, y=0.85, xref="paper", yref="paper",
-        text=f"★ {quality}",
-        showarrow=False,
-        font=dict(color=p["text_muted"], size=10),
-        bgcolor="rgba(0,0,0,0)",
-    )
-    # AUC integral formula annotation
-    fig.add_annotation(
-        x=0.04, y=0.74, xref="paper", yref="paper",
-        text="AUC = ∫₀¹ TPR(t) dt",
-        showarrow=False,
-        font=dict(color=p["text_subtle"], size=9, family="JetBrains Mono, monospace"),
-        bgcolor="rgba(0,0,0,0)",
-    )
-    # Youden's J index: max(TPR - FPR) operating point
-    j_index = np.array(tpr) - np.array(fpr)
-    best_j = int(np.argmax(j_index))
-    fig.add_trace(go.Scatter(
-        x=[float(fpr[best_j])], y=[float(tpr[best_j])],
-        mode="markers", name=f"Youden's J (FPR={float(fpr[best_j]):.3f})",
-        marker=dict(color=p["warning"], size=11, symbol="diamond",
-                    line=dict(color=p["bg"], width=1.5)),
-        hovertemplate=(
-            "<b>Youden's J Operating Point</b><br>"
-            f"J = TPR − FPR = {j_index[best_j]:.4f}<br>"
-            f"FPR: {float(fpr[best_j]):.4f}  TPR: {float(tpr[best_j]):.4f}<br>"
-            "<i style='color:#8b949e;font-size:11px;'>Optimal threshold by J-statistic</i>"
-            "<extra></extra>"
-        ),
-    ))
-    # Random baseline label
-    fig.add_annotation(
-        x=0.76, y=0.68, xref="paper", yref="paper",
-        text="random",
-        showarrow=False,
-        font=dict(color=p["text_muted"], size=9),
-        bgcolor="rgba(0,0,0,0)",
-        textangle=-38,
-    )
-    fig.update_layout(
-        title="ROC Curve — Isolation Forest on GNN Embeddings  (AUC = ∫₀¹ TPR(t) dt)",
-        xaxis_title="False Positive Rate",
-        yaxis_title="True Positive Rate",
-        xaxis=dict(range=[-0.02, 1.02], constrain="domain",
-                   tickformat=".1f", gridcolor=p["border"]),
-        yaxis=dict(range=[-0.02, 1.02], scaleanchor="x",
-                   tickformat=".1f", gridcolor=p["border"]),
-        template=p["plotly"], height=360,
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(t=40, b=40, l=40, r=20),
-        legend=dict(orientation="h", yanchor="top", y=1.08, xanchor="right", x=1),
-    )
+    best = int(np.argmax(np.array(tpr) - np.array(fpr)))  # Youden's J
+    fig = go.Figure(go.Scatter(x=fpr, y=tpr, mode="lines", line=dict(color=p["primary"], width=2.5),
+                               hovertemplate="False alarms %{x:.3f}<br>Found %{y:.3f}<extra></extra>"))
+    fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=p["text_subtle"], width=1.5, dash="dash"), hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=[fpr[best]], y=[tpr[best]], mode="markers+text", text=["  best threshold"], textposition="bottom right",
+                             textfont=dict(color=p["text"], size=13), marker=dict(color=p["primary"], size=10, line=dict(color=p["card"], width=2)),
+                             hovertemplate=f"False alarms {fpr[best]:.3f}<br>Found {tpr[best]:.3f}<extra></extra>"))
+    fig.add_annotation(x=0.62, y=0.52, text="guessing, 0.5", showarrow=False, font=dict(color=p["text_muted"], size=13))
+    fig.add_annotation(x=0.6, y=0.3, text=f"<b>{auc_score:.3f}</b> area under the curve", showarrow=False, font=dict(color=p["text"], size=16))
+    fig.update_layout(template=p["plotly"], height=380, showlegend=False, margin=dict(t=30, b=50, l=60, r=30),
+                      xaxis=dict(title="False positive rate", range=[-0.02, 1.02]), yaxis=dict(title="True positive rate", range=[-0.02, 1.04]))
     return fig
 
 
@@ -207,45 +61,16 @@ def plot_fraud_distribution(fraud_df: pd.DataFrame, dark: bool = True) -> go.Fig
     n_high     = int(((scores >= 60) & (scores < 80)).sum())
     n_critical = int((scores >= 80).sum())
 
-    fig = px.histogram(
-        fraud_df, x="risk_score", nbins=50,
-        title="Risk Score Distribution  (0 = safe · 100 = critical)  ·  s(x,n) = 2^(−E[h(x)] / c(n))",
-        labels={"risk_score": "Risk Score", "count": "Wallets"},
-        color_discrete_sequence=[p["danger"]],
-        hover_data={"risk_score": ":.1f"},
-    )
-    fig.update_traces(
-        hovertemplate=(
-            "<b>Risk Score Band: %{x:.0f}</b><br>"
-            "Wallets in band: %{y:,}<br>"
-            "<span style='color:#8b949e;font-size:11px;'>"
-            "IF Score: s(x,n) = 2^(−E[h(x)] / c(n))<br>"
-            "Risk = (s_max − s) / (s_max − s_min) × 100<br>"
-            "Higher risk score → shorter isolation path"
-            "</span><extra></extra>"
-        )
-    )
-    tiers = [
-        (35, f"Medium<br><b>{n_medium}</b>", p["warning"]),
-        (60, f"High<br><b>{n_high}</b>",     p["danger"]),
-        (80, f"Critical<br><b>{n_critical}</b>", "#ff7b72"),
-    ]
-    for thresh, label, color in tiers:
-        fig.add_vline(x=thresh, line_dash="dot", line_color=color, line_width=1.5,
-                      annotation_text=label, annotation_position="top right",
-                      annotation_font_color=color, annotation_font_size=11)
-    fig.add_annotation(
-        x=17, yref="paper", y=0.97,
-        text=f"🟢 Low<br><b>{n_low}</b>",
-        showarrow=False, font=dict(color=p["success"], size=11),
-        align="center")
-    fig.update_layout(
-        template=p["plotly"], height=340,
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(t=50, b=40, l=40, r=20),
-        xaxis=dict(title="Risk Score (0–100)", range=[-2, 102]),
-        yaxis_title="Number of Wallets",
-    )
+    fig = go.Figure()
+    edges = np.arange(0, 101, 5)  # tier limits (35, 60, 80) fall on bin edges, so a bar never mixes two tiers
+    for level, low, high, n in [("Low", 0, 35, n_low), ("Medium", 35, 60, n_medium), ("High", 60, 80, n_high), ("Critical", 80, 100, n_critical)]:
+        bins = edges[(edges >= low) & (edges < high)]
+        counts = [int(((scores >= e) & ((scores < e + 5) | (e == 95))).sum()) for e in bins]
+        fig.add_trace(go.Bar(x=bins + 2.5, y=counts, width=4.6, name=f"{level} ({n})", marker=dict(color=p["risk"][level], cornerradius=4),
+                             customdata=[f"{e} to {e + 5}" for e in bins],
+                             hovertemplate="Score %{customdata}<br>%{y:,} wallets<extra>" + level + "</extra>"))
+    fig.update_layout(template=p["plotly"], height=340, title="How the scores are spread", margin=dict(t=80, b=40, l=40, r=20),
+                      legend=dict(orientation="h", y=1.14, x=0), xaxis=dict(title="Score", range=[0, 100], showgrid=False), yaxis_title="Wallets")
     return fig
 
 
@@ -290,23 +115,23 @@ def create_network_subgraph(
         mx, my = (x0+x1)/2, (y0+y1)/2
         arrows.append(dict(x=x1, y=y1, ax=mx, ay=my, xref="x", yref="y", axref="x", ayref="y",
                            showarrow=True, arrowhead=2, arrowsize=1.2, arrowwidth=1.2,
-                           arrowcolor=(p["primary"] if u==wallet_id else p["accent"] if v==wallet_id else "rgba(148,163,184,0.35)")))
+                           arrowcolor=(p["primary"] if u==wallet_id else p["yellow"] if v==wallet_id else "rgba(148,163,184,0.35)")))
 
     def edge_trace(ex, ey, color, name):
         return go.Scatter(x=ex, y=ey, mode="lines", name=name,
                           line=dict(width=1.3, color=color), hoverinfo="none", showlegend=bool(ex))
 
     traces = [
-        edge_trace(out_ex, out_ey, f"rgba({'88,166,255' if dark else '9,105,218'},0.5)", "Outgoing"),
-        edge_trace(in_ex,  in_ey,  f"rgba({'163,113,247' if dark else '130,80,223'},0.5)", "Incoming"),
+        edge_trace(out_ex, out_ey, p["primary"], "Outgoing"),
+        edge_trace(in_ex,  in_ey,  p["yellow"], "Incoming"),
         edge_trace(int_ex, int_ey, "rgba(148,163,184,0.2)", "Internal"),
     ]
 
     cats = {
-        "center_fraud": {"color":"#e3b341","border":"#d29922","size":34,"label":"⭐ Centre (Flagged)"},
-        "center":       {"color":p["primary"],"border":p["primary2"],"size":32,"label":"● Centre Wallet"},
-        "fraud":        {"color":p["danger"],"border":"#ff7b72","size":22,"label":"● Flagged"},
-        "normal":       {"color":p["text_muted"],"border":p["border2"],"size":14,"label":"● Normal"},
+        "center_fraud": {"color":p["risk"]["Critical"],"border":p["text"],"size":34,"label":"This wallet (flagged)"},
+        "center":       {"color":p["primary"],"border":p["text"],"size":32,"label":"This wallet"},
+        "fraud":        {"color":p["risk"]["Critical"],"border":p["card"],"size":22,"label":"Flagged"},
+        "normal":       {"color":p["risk"]["Clean"],"border":p["card"],"size":14,"label":"Not flagged"},
     }
     cat_nodes: dict[str, list] = {k: [] for k in cats}
     for node in G.nodes():
@@ -331,8 +156,8 @@ def create_network_subgraph(
                 + f"<br>Out-degree (sent txs): {out_deg.get(node,0)}"
                 + f"<br>In-degree (recv txs): {in_deg.get(node,0)}"
                 + f"<br>Total degree: {out_deg.get(node,0) + in_deg.get(node,0)}"
-                + ("<br><b>⭐ QUERY CENTRE</b>" if node==wallet_id else "")
-                + ("<br><i style='color:#f85149;'>⚠ Flagged by Isolation Forest</i>" if (rs and rs > 0) else "")
+                + ("<br><b>The wallet you chose</b>" if node==wallet_id else "")
+                + ("<br>Flagged as unusual" if (rs and rs > 0) else "")
             )
             sizes.append(cfg["size"] + min(int((in_deg.get(node,0)+out_deg.get(node,0))**0.5)*2,14))
             syms.append("star" if node==wallet_id else "circle")
@@ -342,7 +167,7 @@ def create_network_subgraph(
             name=cfg["label"], hoverinfo="text", hovertext=hvr,
             text=[(le.inverse_transform([n])[0][:8]+"…" if show_labels else "") for n in nids],
             textposition="top center",
-            textfont=dict(size=7, color=p["text_muted"], family="JetBrains Mono"),
+            textfont=dict(size=10, color=p["text_muted"], family="JetBrains Mono"),
             marker=dict(size=sizes, color=cfg["color"], symbol=syms,
                         line=dict(width=2, color=cfg["border"]), opacity=0.92),
             showlegend=True,
@@ -351,17 +176,13 @@ def create_network_subgraph(
     fig = go.Figure(data=traces)
     fig.update_layout(
         annotations=arrows,
-        title=dict(text=f"Transaction Network — Wallet {wallet_id}",
-                   font=dict(size=12, color=p["text_muted"], family="Inter")),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
-                    font=dict(size=10, color=p["text_muted"]),
-                    bgcolor=f"rgba({'13,17,23' if dark else '246,248,250'},0.85)",
-                    bordercolor=p["border"], borderwidth=1),
+                    font=dict(size=14, color=p["text_muted"])),
         hovermode="closest", template=p["plotly"],
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        height=600, margin=dict(t=80, b=20, l=20, r=20),
+        height=600, margin=dict(t=60, b=20, l=20, r=20),
     )
     return fig
 
@@ -369,125 +190,36 @@ def create_network_subgraph(
 # ── PCA Embedding Space ───────────────────────────────────────────────────
 
 def plot_pca_embeddings(
-    coords: np.ndarray,           # (N, 2 or 3) PCA coordinates
-    sampled_ids: np.ndarray,      # wallet IDs for each point
-    fraud_df: pd.DataFrame,
-    le,
-    dark: bool = True,
-    highlight_id: int = -1,
-    mode_3d: bool = False,
+    coords: np.ndarray, sampled_ids: np.ndarray, fraud_df: pd.DataFrame, le,
+    dark: bool = True, highlight_id: int = -1, mode_3d: bool = False,
 ) -> go.Figure:
+    """Clean wallets stay grey in the background, so the flagged ones carry the colour. One trace per level, so the legend filters."""
     p = _p(dark)
+    known = fraud_df.drop_duplicates("wallet_id").set_index("wallet_id")
+    level = known["risk_level"].reindex(sampled_ids).fillna("Clean").to_numpy()
+    score = known["risk_score"].reindex(sampled_ids).fillna(0).to_numpy()
+    names = np.asarray(le.classes_)[sampled_ids]
+    kind = go.Scatter3d if mode_3d else go.Scattergl
+    dims = 3 if mode_3d else 2
 
-    fraud_map = fraud_df.set_index("wallet_id") if "wallet_id" in fraud_df.columns else pd.DataFrame()
-
-    labels, colors, sizes, hover = [], [], [], []
-    for i, wid in enumerate(sampled_ids):
-        if len(fraud_map) > 0 and wid in fraud_map.index:
-            rl = fraud_map.loc[wid, "risk_level"]
-            rs = float(fraud_map.loc[wid, "risk_score"])
-        else:
-            rl = "Clean"; rs = 0.0
-        try:    addr = le.inverse_transform([int(wid)])[0]
-        except Exception: addr = f"ID {wid}"
-
-        labels.append(rl)
-        colors.append({"Critical":"#f85149","High":"#ff7b72","Medium":"#e3b341",
-                       "Low":"#3fb950","Clean":"#58a6ff"}.get(rl, p["text_muted"]))
-        sizes.append(10 if rs > 60 else (7 if rs > 35 else 5))
-        hover.append(
-            f"<b>ID {wid}</b><br>{addr[:22]}{'…' if len(addr)>22 else ''}"
-            f"<br>Risk: {rl} · Score: {rs:.1f}/100"
-            f"<br><i style='color:#8b949e;font-size:10px;'>z = W·x via PCA · z ∈ ℝ²"
-            f"<br>Wallets nearby = similar GNN embedding</i>"
-        )
-
-    # Highlight queried wallet
-    hl_trace = None
-    if highlight_id >= 0 and highlight_id in sampled_ids:
-        idx = list(sampled_ids).index(highlight_id)
-        try: hl_addr = le.inverse_transform([highlight_id])[0]
-        except Exception: hl_addr = f"ID {highlight_id}"
-        if mode_3d and coords.shape[1] >= 3:
-            hl_trace = go.Scatter3d(
-                x=[coords[idx,0]], y=[coords[idx,1]], z=[coords[idx,2]],
-                mode="markers+text",
-                marker=dict(size=16, color="#e3b341", symbol="diamond",
-                            line=dict(width=3, color="#ffffff")),
-                text=[f"  {hl_addr[:12]}…"], textfont=dict(color="#e3b341", size=10),
-                hovertext=f"<b>QUERIED</b><br>ID {highlight_id}", hoverinfo="text",
-                name="Queried Wallet", showlegend=True,
-            )
-        else:
-            hl_trace = go.Scatter(
-                x=[coords[idx,0]], y=[coords[idx,1]],
-                mode="markers+text",
-                marker=dict(size=18, color="#e3b341", symbol="star",
-                            line=dict(width=3, color="#ffffff")),
-                text=[f"  {hl_addr[:12]}…"], textfont=dict(color="#e3b341", size=10),
-                hovertext=f"<b>QUERIED</b><br>ID {highlight_id}", hoverinfo="text",
-                name="Queried Wallet", showlegend=True,
-            )
-
-    if mode_3d and coords.shape[1] >= 3:
-        trace = go.Scatter3d(
-            x=coords[:, 0], y=coords[:, 1], z=coords[:, 2],
-            mode="markers",
-            marker=dict(size=sizes, color=colors, opacity=0.75,
-                        line=dict(width=0.3, color="rgba(0,0,0,0.2)")),
-            hovertext=hover, hoverinfo="text",
-            name="Wallets", showlegend=False,
-        )
-        data = [trace] + ([hl_trace] if hl_trace else [])
-        fig = go.Figure(data=data)
-        fig.update_layout(
-            scene=dict(
-                xaxis=dict(showgrid=True, gridcolor=p["border"], title="PC1",
-                           backgroundcolor="rgba(0,0,0,0)"),
-                yaxis=dict(showgrid=True, gridcolor=p["border"], title="PC2",
-                           backgroundcolor="rgba(0,0,0,0)"),
-                zaxis=dict(showgrid=True, gridcolor=p["border"], title="PC3",
-                           backgroundcolor="rgba(0,0,0,0)"),
-                bgcolor="rgba(0,0,0,0)",
-            ),
-            height=600, template=p["plotly"],
-            paper_bgcolor="rgba(0,0,0,0)",
-            margin=dict(t=40, b=20, l=10, r=10),
-            title=dict(text="Wallet Embedding Space — 3D PCA",
-                       font=dict(size=13, color=p["text_muted"])),
-        )
-    else:
-        x, y = coords[:, 0], coords[:, 1]
-        trace = go.Scatter(
-            x=x, y=y, mode="markers",
-            marker=dict(size=sizes, color=colors, opacity=0.72,
-                        line=dict(width=0.3, color="rgba(0,0,0,0.15)")),
-            hovertext=hover, hoverinfo="text",
-            name="Wallets", showlegend=False,
-        )
-        data = [trace] + ([hl_trace] if hl_trace else [])
-        fig = go.Figure(data=data)
-        fig.update_layout(
-            xaxis_title="PC 1", yaxis_title="PC 2",
-            height=560, template=p["plotly"],
-            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            xaxis=dict(showgrid=True, gridcolor=p["border"], zeroline=False),
-            yaxis=dict(showgrid=True, gridcolor=p["border"], zeroline=False),
-            margin=dict(t=40, b=40, l=40, r=20),
-            title=dict(text="Wallet Embedding Space — 2D PCA",
-                       font=dict(size=13, color=p["text_muted"])),
-        )
-
-    # Colour legend as invisible traces
-    for label, color in [("Critical","#f85149"),("High","#ff7b72"),
-                         ("Medium","#e3b341"),("Low","#3fb950"),("Clean","#58a6ff")]:
-        ScatterType = go.Scatter3d if mode_3d else go.Scatter
-        kw = dict(x=[None], y=[None]) if not mode_3d else dict(x=[None], y=[None], z=[None])
-        fig.add_trace(ScatterType(
-            **kw, mode="markers",
-            marker=dict(size=9, color=color),
-            name=label, showlegend=True,
-        ))
+    fig = go.Figure()
+    for lv, size in [("Clean", 5), ("Low", 7), ("Medium", 8), ("High", 9), ("Critical", 11)]:
+        at = level == lv
+        hover = [f"<b>{n[:10]}…{n[-6:]}</b><br>Wallet {i}<br>" + ("Not flagged" if lv == "Clean" else f"{lv}, score {s:.0f}")
+                 for n, i, s in zip(names[at], sampled_ids[at], score[at])]
+        fig.add_trace(kind(**dict(zip("xyz", coords[at, :dims].T)), mode="markers", name="Not flagged" if lv == "Clean" else lv,
+                           marker=dict(size=size * (.6 if mode_3d else 1), color=p["risk"][lv], opacity=.45 if lv == "Clean" else .95,
+                                       line=dict(width=0 if lv == "Clean" else 1, color=p["card"])),
+                           hovertext=hover, hoverinfo="text"))
+    where = np.flatnonzero(sampled_ids == highlight_id)
+    if len(where):
+        fig.add_trace(kind(**dict(zip("xyz", coords[where, :dims].T)), mode="markers+text", name="Your wallet", text=[f"wallet {highlight_id}"],
+                           textposition="top center", textfont=dict(color=p["text"], size=14), hoverinfo="skip",
+                           marker=dict(size=8 if mode_3d else 18, color=p["text"], symbol="diamond", line=dict(width=2, color=p["card"]))))
+    axis = {f"{a}axis": dict(title=f"Direction {i + 1}") for i, a in enumerate("xyz"[:dims])}
+    fig.update_layout(template=p["plotly"], height=600, margin=dict(t=60, b=50, l=50, r=20),
+                      legend=dict(orientation="h", y=1.09, x=0, itemsizing="constant", font=dict(size=14)),
+                      **({"scene": axis} if mode_3d else axis))
     return fig
 
 
@@ -498,16 +230,17 @@ def render_architecture_animation(dark: bool = True) -> str:
     architecture diagram: particle flow, pulsing nodes, animated dashes,
     hover tooltips, and click-to-burst interaction."""
     df = 'true' if dark else 'false'
-    bg = '#0d1117' if dark else '#f0f6ff'
+    p = _p(dark)
+    bg = p['card']
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 html,body{{background:{bg};overflow:hidden;width:100%;height:100%}}
 canvas{{display:block;cursor:crosshair}}
-#tip{{position:fixed;background:rgba(13,17,23,.94);color:#e6edf3;
-      border:1px solid #58a6ff55;border-radius:9px;padding:8px 12px;
-      font:12px -apple-system,'Inter',sans-serif;pointer-events:none;
+#tip{{position:fixed;background:{p['card2']};color:{p['text']};
+      border:1px solid {p['border2']};border-radius:9px;padding:8px 12px;
+      font:14px 'Segoe UI',sans-serif;pointer-events:none;
       white-space:pre;display:none;z-index:99;line-height:1.55;
       box-shadow:0 4px 20px rgba(0,0,0,.6)}}
 #hdr{{position:absolute;top:10px;left:0;right:0;text-align:center;
@@ -521,36 +254,32 @@ canvas{{display:block;cursor:crosshair}}
 <body>
 <canvas id="c"></canvas>
 <div id="tip"></div>
-<div id="hdr">GRAPHSAGE ARCHITECTURE &nbsp;·&nbsp; LIVE DATA FLOW</div>
-<div id="hint">click any layer to burst · hover for details</div>
 <script>
 const DARK={df};
 const BG='{bg}';
 const PAL={{
   bg:BG,
-  primary:'#58a6ff',accent:'#bc8cff',success:'#3fb950',
-  warning:'#e3b341',orange:'#f0883e',danger:'#f85149',
-  muted:DARK?'#8b949e':'#656d76',text:DARK?'#e6edf3':'#24292f',
-  card:DARK?'#161b22':'#ffffff',border:DARK?'#30363d':'#d0d7de',
+  primary:'{p['primary']}',accent:'{p['accent']}',success:'{p['teal']}',warning:'{p['yellow']}',orange:'{p['pink']}',
+  muted:'{p['text_muted']}',text:'{p['text']}',
 }};
 
 const LAYER_DEFS=[
-  {{id:'input',    label:'Input',         subs:['2 features','in · out degree'],
-    formula:'x ∈ ℝ²',              color:PAL.primary, n:2,
-    detail:'Raw topological features\\n2 values per wallet:\\n  • in-degree (txs received)\\n  • out-degree (txs sent)'}},
-  {{id:'sage1',    label:'GraphSAGE L1',  subs:['64 dims','MEAN aggregation'],
+  {{id:'input',    label:'Input',         subs:['8 facts','per wallet'],
+    formula:'x ∈ ℝ⁸',              color:PAL.primary, n:6,
+    detail:'8 values per wallet:\\n  • tx count, ETH sent, ETH received\\n  • average value, counterparties\\n  • active days, in/out degree'}},
+  {{id:'sage1',    label:'Neighbours',  subs:['GraphSAGE layer','64 numbers'],
     formula:'h¹=σ(W¹·CONCAT(h⁰,MEAN(N)))', color:PAL.accent,   n:6,
     detail:'1-hop neighbourhood aggregation\\nEach wallet collects its\\ndirect counterparties\\' embeddings'}},
-  {{id:'sage2',    label:'GraphSAGE L2',  subs:['64 dims','MEAN aggregation'],
+  {{id:'sage2',    label:'Two steps out',  subs:['GraphSAGE layer','64 numbers'],
     formula:'h²=σ(W²·CONCAT(h¹,MEAN(N)))', color:PAL.accent,   n:6,
     detail:'2-hop neighbourhood aggregation\\nNow sees the counterparties\\nof counterparties (depth-2)'}},
-  {{id:'embed',    label:'Embedding',     subs:['64-dim vector','L2 normalised'],
+  {{id:'embed',    label:'Profile',     subs:['64 numbers','per wallet'],
     formula:'z = L2(h²) ∈ ℝ⁶⁴',   color:PAL.success, n:6,
-    detail:'Final wallet representation\\n64-dimensional L2-normalised\\nvector · used for fraud scoring\\nand link prediction'}},
-  {{id:'decoder',  label:'Decoder',       subs:['dot · cos · L2','weighted score'],
-    formula:'s=0.5·dot+0.3·cos+0.2·L2',color:PAL.warning, n:3,
-    detail:'3 complementary similarity signals:\\n  • dot product  (weight 0.5)\\n  • cosine sim   (weight 0.3)\\n  • L2 distance  (weight 0.2)'}},
-  {{id:'output',   label:'Output',        subs:['Link probability','∈ [0, 1]'],
+    detail:'Final wallet representation\\n64-dimensional L2-normalised\\nvector used for anomaly scoring\\nand link prediction'}},
+  {{id:'decoder',  label:'Decoder',       subs:['3 learned signals','sender to receiver'],
+    formula:'s=match+sender+receiver',color:PAL.warning, n:3,
+    detail:'3 learned signals:\\n  • pair match (sender · receiver)\\n  • sender activity\\n  • receiver activity'}},
+  {{id:'output',   label:'Output',        subs:['Link score','0 to 1'],
     formula:'p = σ(score)',         color:PAL.orange,  n:1,
     detail:'Transaction link probability\\np → 1.0 = very likely link\\np → 0.0 = unlikely link\\nThreshold 0.5 for classification'}},
 ];
@@ -559,7 +288,7 @@ const canvas=document.getElementById('c');
 const ctx=canvas.getContext('2d');
 const tip=document.getElementById('tip');
 let W=0,H=0,dpr=1,layers=[],particles=[],frame=0;
-const BOX_W=74,NODE_R=8,PAD_X=52,PAD_TOP=52,PAD_BOT=90;
+const BOX_W=74,NODE_R=9,PAD_X=92,PAD_TOP=44,PAD_BOT=60;
 const NPART=100;
 
 function hex2rgb(h){{
@@ -756,7 +485,7 @@ function draw(){{
 
       /* body glow */
       ctx.save();
-      ctx.shadowBlur=7+np*5+act*14+(nd.flash||0)*10;
+      ctx.shadowBlur=DARK?7+np*5:0;ctx.shadowBlur+=0*np;
       ctx.shadowColor=rgba(l.color,.75);
       ctx.beginPath();ctx.arc(nd.x,nd.y,NODE_R+act*2.5,0,Math.PI*2);
       const ng=ctx.createRadialGradient(nd.x-2.5,nd.y-2.5,1,nd.x,nd.y,NODE_R+act*2.5);
@@ -773,24 +502,15 @@ function draw(){{
 
     /* formula label above box */
     ctx.textAlign='center';
-    ctx.fillStyle=rgba(l.color,isHov?0.55:0.28);
-    ctx.font=`italic 7.5px 'JetBrains Mono','Courier New',monospace`;
-    ctx.fillText(l.formula,l.cx,by-7);
+    ctx.fillStyle=PAL.text;
+    ctx.font=`600 ${{W<800?12:15}}px 'Segoe UI',sans-serif`;
+    ctx.fillText(l.label,l.cx,by-12);
 
     /* layer name + subs below box */
-    const lby=maxY+NODE_R+17;
-    ctx.fillStyle=isHov?l.color:rgba(l.color,0.92);
-    ctx.font=`bold 10.5px -apple-system,'Inter',sans-serif`;
-    ctx.fillText(l.label,l.cx,lby);
+    const lby=by+bh+20;
     ctx.fillStyle=PAL.muted;
-    ctx.font=`9px -apple-system,'Inter',sans-serif`;
-    l.subs.forEach((s,si)=>ctx.fillText(s,l.cx,lby+13+si*11));
-
-    /* node count badge */
-    const badge=`${{l.n}} node${{l.n>1?'s':''}}`;
-    ctx.fillStyle=rgba(l.color,isHov?0.55:0.22);
-    ctx.font=`8px -apple-system,sans-serif`;
-    ctx.fillText(badge,l.cx,by-19);
+    ctx.font=`${{W<800?10:13}}px 'Segoe UI',sans-serif`;
+    l.subs.forEach((s,si)=>ctx.fillText(s,l.cx,lby+si*17));
   }}
 
   /* ── animated dashed arrows between boxes ───────────────── */
@@ -836,7 +556,7 @@ def plot_architecture_diagram(dark: bool = True) -> go.Figure:
 
     # Layer definitions: (x, label, sublabel, color, num_nodes_to_draw, y_spread)
     layers = [
-        {"x": 0,    "label": "Input",             "sub": "2 features\nin-degree · out-degree",
+        {"x": 0,    "label": "Input",             "sub": "8 features\nactivity · value · degree",
          "color": p["primary"], "n": 2,  "spread": 1.4},
         {"x": 2.5,  "label": "GraphSAGE\nLayer 1","sub": "64 dims\nMEAN aggregation",
          "color": p["accent"],  "n": 9,  "spread": 0.55},
@@ -844,10 +564,10 @@ def plot_architecture_diagram(dark: bool = True) -> go.Figure:
          "color": p["accent"],  "n": 9,  "spread": 0.55},
         {"x": 7.5,  "label": "Node\nEmbedding",   "sub": "64-dim vector\nrepresentation",
          "color": p["success"], "n": 9,  "spread": 0.55},
-        {"x": 9.8,  "label": "Decoder\n(3 signals)","sub": "dot · cosine · L2\nweighted combine",
+        {"x": 9.8,  "label": "Decoder\n(3 signals)","sub": "match · sender · receiver\nlearned, directed",
          "color": p["warning"], "n": 3,  "spread": 1.2},
         {"x": 11.8, "label": "Output",             "sub": "Link probability\n∈ [0, 1]",
-         "color": "#e3b341",    "n": 1,  "spread": 0},
+         "color": p["yellow"],    "n": 1,  "spread": 0},
     ]
 
     fig = go.Figure()
@@ -926,13 +646,13 @@ def plot_architecture_diagram(dark: bool = True) -> go.Figure:
         fig.add_annotation(
             x=layer["x"], y=y_bottom - 0.1,
             text=f"<b>{layer['label']}</b>",
-            font=dict(size=11, color=layer["color"], family="Inter"),
+            font=dict(size=11, color=layer["color"], family="Hanken Grotesk"),
             showarrow=False, yanchor="top", align="center",
         )
         fig.add_annotation(
             x=layer["x"], y=y_bottom - 0.75,
             text=layer["sub"],
-            font=dict(size=8.5, color=muted, family="Inter"),
+            font=dict(size=8.5, color=muted, family="Hanken Grotesk"),
             showarrow=False, yanchor="top", align="center",
         )
 
@@ -953,53 +673,21 @@ def plot_architecture_diagram(dark: bool = True) -> go.Figure:
 
 # ── Decoder breakdown ─────────────────────────────────────────────────────
 
-def plot_decoder_signals(emb_a: np.ndarray, emb_b: np.ndarray, dark: bool = True) -> go.Figure:
-    """Bar chart showing the three decoder signal contributions."""
+def plot_decoder_signals(emb_a: np.ndarray, emb_b: np.ndarray, dec: dict, dark: bool = True) -> go.Figure:
+    """The trained decoder's three contributions (sender a -> receiver b): blue raises the score, grey lowers it."""
     p = _p(dark)
-    dot    = float(np.clip(np.dot(emb_a, emb_b), -500, 500))
-    norm_a = np.linalg.norm(emb_a) + 1e-9
-    norm_b = np.linalg.norm(emb_b) + 1e-9
-    cosine = float(np.dot(emb_a, emb_b) / (norm_a * norm_b))
-    l2_sim = 1.0 / (1.0 + float(np.linalg.norm(emb_a - emb_b)))
-    raw    = np.clip(0.5*dot + 0.3*cosine*abs(dot) + 0.2*l2_sim*abs(dot), -500, 500)
-    prob   = float(1.0 / (1.0 + np.exp(-raw)))
-
-    signals = ["Dot Product\n(weight 0.5)", "Cosine Similarity\n(weight 0.3)", "L2 Similarity\n(weight 0.2)"]
-    raw_vals = [dot * 0.5, cosine * abs(dot) * 0.3, l2_sim * abs(dot) * 0.2]
-    colors = [p["primary"], p["accent"], p["success"]]
-
-    fig = go.Figure()
-    formulas = [
-        f"0.5 × dot(a,b) = 0.5 × {dot:.4f} = {dot*0.5:.4f}",
-        f"0.3 × cos(a,b) × |dot| = 0.3 × {cosine:.4f} × {abs(dot):.4f} = {raw_vals[1]:.4f}",
-        f"0.2 × L2sim(a,b) × |dot| = 0.2 × {l2_sim:.4f} × {abs(dot):.4f} = {raw_vals[2]:.4f}",
-    ]
-    full_names = ["Dot Product (weight 0.50)", "Cosine Similarity (weight 0.30)", "L2 Similarity (weight 0.20)"]
-    for sig, val, col, formula, fname in zip(signals, raw_vals, colors, formulas, full_names):
-        fig.add_trace(go.Bar(
-            name=sig, x=[sig.split("\n")[0]], y=[val],
-            marker_color=col,
-            text=[f"{val:.3f}"],
-            textposition="outside",
-            hovertemplate=(
-                f"<b>{fname}</b><br>"
-                f"Weighted contribution: {val:.5f}<br>"
-                f"Formula: {formula}<br>"
-                "<i style='color:#8b949e;font-size:11px;'>"
-                "P(link) = σ(0.5·dot + 0.3·cos·|dot| + 0.2·L2sim·|dot|)"
-                "</i><extra></extra>"
-            ),
-        ))
-    fig.add_hline(y=0, line=dict(color=p["border2"], width=1))
-    fig.update_layout(
-        template=p["plotly"], height=280,
-        title=dict(text=f"Decoder Signals  →  σ(combined) = {prob:.4f}",
-                   font=dict(size=12, color=p["text_muted"])),
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        showlegend=False, bargap=0.35,
-        margin=dict(t=45, b=40, l=40, r=20),
-        yaxis_title="Weighted Contribution",
-    )
+    signals = link_signals(emb_a, emb_b, dec)
+    values = list(signals.values())
+    fig = go.Figure(go.Bar(
+        x=values, y=list(signals), orientation="h", width=0.5, cliponaxis=False,
+        marker=dict(color=[p["primary"] if x >= 0 else p["risk"]["Clean"] for x in values], cornerradius=4),
+        text=[f"{x:+.2f}" for x in values], textposition="outside", textfont=dict(color=p["text"], size=14),
+        customdata=["(W_s·h_u + b_s) · (W_r·h_v + b_r)", "w_s·h_u + c_s", "w_r·h_v + c_r"],
+        hovertemplate="%{y}: %{x:+.3f}<br>%{customdata}<extra></extra>"))
+    reach = max(4.0, *(abs(x) for x in values)) * 1.25
+    fig.update_layout(template=p["plotly"], height=260, margin=dict(t=20, b=50, l=130, r=30),
+                      xaxis=dict(title="Lowers the score  |  raises the score", range=[-reach, reach], zeroline=True, zerolinewidth=2),
+                      yaxis=dict(autorange="reversed", showgrid=False, tickfont=dict(color=p["text"], size=14)))
     return fig
 
 
@@ -1034,7 +722,7 @@ def plot_transaction_timeline(tx_df: pd.DataFrame, dark: bool = True) -> go.Figu
                     f"Gas: {r.get('Gas (Gwei)', '—')} Gwei<br>"
                     f"Status: {r.get('Status','—')}<br>"
                     f"Protocol: {r.get('Protocol','—')}<br>"
-                    f"<i style='color:#8b949e;font-size:10px;'>Bubble size ∝ ETH value</i>"
+                    f"<i style='font-size:10px;'>Bubble size ∝ ETH value</i>"
                 ), axis=1),
             hoverinfo="text",
             name=f"{'Success' if status=='✅' else 'Failed'}",
@@ -1086,75 +774,23 @@ def plot_event_log_chart(events_df: pd.DataFrame, dark: bool = True) -> go.Figur
 
 def plot_degree_distributions(edges_df: pd.DataFrame, dark: bool = True) -> tuple[go.Figure, go.Figure]:
     p = _p(dark)
-    out_deg = edges_df.groupby("from_id").size().sort_values()
-    in_deg  = edges_df.groupby("to_id").size().sort_values()
 
-    def _make_fig(series, title, color, accent, top_id):
-        # Value counts for clean bar chart (degree → wallet count)
-        vc = series.value_counts().sort_index()
-        # Cap x-axis at 99th percentile for readability (exclude extreme hubs)
-        cap = int(np.percentile(series.values, 99))
-        vc_capped = vc[vc.index <= cap]
-
+    def draw(column, word):
+        degree = edges_df.groupby(column).size()
+        cap = max(12, int(np.percentile(degree, 99)))
+        count = degree.value_counts().sort_index()
+        count = count[count.index <= cap]
         fig = go.Figure()
-        fig.add_trace(go.Bar(
-            x=vc_capped.index.tolist(),
-            y=vc_capped.values.tolist(),
-            marker=dict(
-                color=vc_capped.index.map(
-                    lambda d: accent if d > 10 else color
-                ).tolist(),
-                opacity=0.85,
-                line=dict(width=0),
-            ),
-            name="Wallets",
-            hovertemplate="Degree %{x}: %{y:,} wallets<extra></extra>",
-        ))
-
-        # 99th-pct cap note
-        if series.max() > cap:
-            fig.add_annotation(
-                x=cap, y=vc_capped[cap] if cap in vc_capped.index else vc_capped.iloc[-1],
-                text=f"▶ max={series.max():,}",
-                showarrow=False,
-                font=dict(color=accent, size=9, family="JetBrains Mono, monospace"),
-                xanchor="left", yanchor="bottom",
-            )
-
-        # Degree=1 dominance annotation
-        if 1 in vc.index:
-            pct1 = vc[1] / series.size * 100
-            fig.add_annotation(
-                x=1, y=vc[1],
-                text=f"{pct1:.0f}% single-tx",
-                showarrow=True, arrowhead=2, ax=35, ay=-28,
-                font=dict(color=p["text_muted"], size=9),
-                bgcolor=p["card"], bordercolor=p["border"], borderwidth=1,
-            )
-
-        # Hub threshold line
-        fig.add_vline(
-            x=10, line_dash="dot", line_color=accent, line_width=1.2,
-            annotation_text="Hub threshold (>10)",
-            annotation_position="top right",
-            annotation_font=dict(color=accent, size=8),
-        )
-
-        fig.update_layout(
-            title=dict(text=title, font=dict(size=13, color=p["text"], family="Inter")),
-            xaxis_title="Degree",
-            yaxis_title="Wallet count",
-            yaxis_type="log",
-            template=p["plotly"], height=320,
-            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            margin=dict(t=44, b=44, l=50, r=20),
-            showlegend=False,
-            bargap=0.05,
-        )
+        for name, part, color in [("10 or fewer", count[count.index <= 10], p["primary"]), ("Hubs, more than 10", count[count.index > 10], p["yellow"])]:
+            fig.add_trace(go.Bar(x=part.index, y=part, name=name, marker=dict(color=color, cornerradius=3),
+                                 hovertemplate=f"{word} %{{x}}: %{{y:,}} wallets<extra></extra>"))
+        beyond = int((degree > cap).sum())
+        fig.update_layout(template=p["plotly"], height=340, title=dict(text=f"Transfers {word.lower()} per wallet", font=dict(size=16, color=p["text"]), x=0.02),
+                          margin=dict(t=80, b=60, l=60, r=20), bargap=.15, legend=dict(orientation="h", y=1.14, x=0),
+                          xaxis=dict(title=f"Transfers {word.lower()} ({beyond:,} wallets lie beyond {cap}, up to {degree.max():,})", showgrid=False),
+                          yaxis=dict(title="Wallets, log scale", type="log", dtick=1))
         return fig
 
-    fig_out = _make_fig(out_deg, "Out-Degree Distribution  (log scale)",
-                        p["primary"], p["accent"],   out_deg.idxmax())
-    fig_in  = _make_fig(in_deg,  "In-Degree Distribution   (log scale)",
-                        p["teal"],   p["danger"],    in_deg.idxmax())
-    return fig_out, fig_in
+    return draw("from_id", "Sent"), draw("to_id", "Received")
+
+

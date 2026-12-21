@@ -17,7 +17,7 @@ utils/
 ```
 
 ### Data Files
-- `node_embeddings.npy`   — Pre-trained 64-dim GNN node embeddings (25,542 × 64)
+- `node_embeddings.npy`   — Pre-trained 64-dim GNN node embeddings
 - `edges.csv`             — Directed transaction edge list (from_id, to_id)
 - `fraudulent_wallets.csv`— Isolation Forest anomaly scores + risk levels
 - `label_encoder.pkl`     — LabelEncoder: wallet address ↔ numeric ID
@@ -52,11 +52,11 @@ utils/
 - **Graph**: NetworkX, PyTorch Geometric (training only)
 - **Visualisation**: Plotly, NetworkX
 - **Live Blockchain**: Etherscan REST API + Web3.py (eth_getLogs RPC)
-- **Model**: GraphSAGE 2-layer, 64-dim embeddings, multi-signal decoder
+- **Model**: GraphSAGE 2-layer, 64-dim embeddings, learned directed decoder
 - **Fonts**: Inter (variable) + JetBrains Mono via Google Fonts
 
 ## Dashboard Sections (9 total)
-1. 🏠 Overview — B2B hero banner, value propositions, connection status, methodology
+1. 🏠 Overview — headline counts, flagged wallets by level, most unusual wallets, links to every screen (the landing page in `utils/ui/` comes first)
 2. 📊 Graph Analytics — degree distributions, transaction explorer
 3. 🔮 Link Prediction — predict future transaction probability (manual + random)
 4. 🚨 Fraud Detection — risk table, wallet investigation, embedding analysis
@@ -93,7 +93,7 @@ Etherscan API key resolved in this priority order (utils/blockchain.py):
 - Plotly colours always use `rgba()` format (never 8-digit hex — Plotly validation)
 - `@st.cache_data` on all expensive calls (data loading, PCA, Etherscan API)
 - Web3.py decodes raw `eth_getLogs` Transfer events — no external ABI needed
-- Multi-signal decoder: dot(0.5) + cosine(0.3) + L2(0.2) for link probability
+- Learned directed decoder (`decoder.npz`): pair match + sender + receiver
 - Risk scores normalised 0–100 from Isolation Forest anomaly scores
 - B2B overview: hero banner + 4-column value props + connection status grid
 - Sidebar: glassmorphism frosted glass, product logo, animated connection pills

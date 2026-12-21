@@ -1,0 +1,13 @@
+{
+  "split": "random 70/15/15",
+  "seed": 0,
+  "wallets": 37116,
+  "transactions": 49845,
+  "unique_edges": 39680,
+  "roc_auc": 0.9667655000081296,
+  "avg_precision": 0.9682183577048731,
+  "f1": 0.9053511705685618,
+  "roc_auc_matched_negatives": 0.5645026926884611,
+  "feature_only_roc_auc": 0.960960491390804,
+  "flagged_wallets": 743
+}

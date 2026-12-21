@@ -31,23 +31,34 @@ def test_normalise_score_degenerate_range():
     assert m.normalise_fraud_score(0.1, 0.1, 0.1) == 50.0
 
 
-def test_link_probability_is_probability_and_symmetric():
-    rng = np.random.default_rng(0)
-    a, b = rng.normal(size=64), rng.normal(size=64)
-    p = m.compute_link_probability(a, b)
-    assert 0.0 <= p <= 1.0
-    assert p == pytest.approx(m.compute_link_probability(b, a))
+def toy_decoder(d=8, scale=1.0):
+    rng = np.random.default_rng(3)
+    return {"send_w": scale * rng.normal(size=(d, d)), "send_b": rng.normal(size=d),
+            "recv_w": scale * rng.normal(size=(d, d)), "recv_b": rng.normal(size=d),
+            "sender_w": rng.normal(size=d), "sender_b": 0.1, "receiver_w": rng.normal(size=d), "receiver_b": -0.2}
+
+
+def test_link_probability_is_probability_and_directed():
+    rng, dec = np.random.default_rng(0), toy_decoder(scale=0.1)
+    a, b = rng.normal(size=8), rng.normal(size=8)
+    p_ab, p_ba = m.compute_link_probability(a, b, dec), m.compute_link_probability(b, a, dec)
+    assert 0.0 <= p_ab <= 1.0 and 0.0 <= p_ba <= 1.0
+    assert p_ab != pytest.approx(p_ba)
+
+
+def test_link_probability_is_sigmoid_of_the_displayed_signals():
+    rng, dec = np.random.default_rng(1), toy_decoder(scale=0.1)
+    a, b = rng.normal(size=8), rng.normal(size=8)
+    total = sum(m.link_signals(a, b, dec).values())
+    assert m.compute_link_probability(a, b, dec) == pytest.approx(1 / (1 + np.exp(-total)))
 
 
 def test_link_probability_extreme_values_do_not_overflow():
-    big = np.full(64, 1e6)
-    assert m.compute_link_probability(big, big) == pytest.approx(1.0)
-    assert m.compute_link_probability(big, -big) == pytest.approx(0.0, abs=1e-12)
-
-
-def test_link_probability_zero_vectors_is_half():
-    z = np.zeros(8)
-    assert m.compute_link_probability(z, z) == pytest.approx(0.5)
+    big = np.full(8, 1e6)
+    dec = {k: np.zeros_like(v) for k, v in toy_decoder().items()}
+    dec["send_w"] = dec["recv_w"] = np.eye(8)
+    assert m.compute_link_probability(big, big, dec) == pytest.approx(1.0)
+    assert m.compute_link_probability(big, -big, dec) == pytest.approx(0.0, abs=1e-12)
 
 
 def test_pca_projection_shapes_and_determinism():

@@ -1,96 +1,52 @@
 """
-utils/theme.py — iOS 16-inspired design system.
-Light: Premium bright SaaS (Apple-grade). Dark: Deep-space analytics platform.
+utils/theme.py: colours and CSS for the dashboard, in dark and light.
+
+Risk runs from cool to warm (blue, teal, amber, red). The four steps were checked for colour blindness on both
+card backgrounds, and a level is always written out as well, never shown by colour alone.
 """
+import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 
-# ── iOS 16 System Palette ─────────────────────────────────────────────────
+FONT = "'Hanken Grotesk','Segoe UI',system-ui,sans-serif"
+LEVELS = ["Critical", "High", "Medium", "Low", "Clean"]
 
 DARK = {
-    # Backgrounds — layered depth
-    "bg":           "#07080F",   # True deep space
-    "bg2":          "#0D0E1A",   # Slightly elevated
-    "sidebar":      "rgba(12,13,22,0.96)",
-    "card":         "#111220",   # Card surface
-    "card2":        "#171828",   # Elevated card
-    "glass":        "rgba(17,18,32,0.75)",
-
-    # iOS system colors (dark variant)
-    "primary":      "#0A84FF",   # iOS Blue Dark
-    "primary2":     "#409CFF",
-    "accent":       "#5E5CE6",   # iOS Indigo Dark
-    "teal":         "#5AC8FA",   # iOS Teal Dark
-    "success":      "#30D158",   # iOS Green Dark
-    "danger":       "#FF453A",   # iOS Red Dark
-    "warning":      "#FF9F0A",   # iOS Orange Dark
-    "pink":         "#FF375F",   # iOS Pink Dark
-    "purple":       "#BF5AF2",   # iOS Purple Dark
-    "yellow":       "#FFD60A",   # iOS Yellow Dark
-
-    # Typography
-    "text":         "#F5F5F7",
-    "text_muted":   "#8E8E93",
-    "text_subtle":  "#3A3A3C",
-
-    # Structural
-    "border":       "rgba(255,255,255,0.08)",
-    "border2":      "rgba(255,255,255,0.13)",
-    "separator":    "rgba(84,84,88,0.36)",
-
-    # Semantic
-    "info":         "#64D2FF",
-
-    # Plotly template
-    "plotly":       "plotly_dark",
-
-    # Gradient stops
-    "grad_start":   "#0A84FF",
-    "grad_mid":     "#5E5CE6",
-    "grad_end":     "#BF5AF2",
+    "bg": "#0A1122", "bg2": "#0A1122", "sidebar": "#0E1730", "card": "#121C36", "card2": "#18254A",
+    "glass": "rgba(18,28,54,0.9)", "field": "#18254A",
+    "primary": "#4C95FF", "primary2": "#84B9F3", "button": "#2466D1", "accent": "#9887EF", "teal": "#00A888",
+    "success": "#35C28A", "danger": "#EE5B60", "warning": "#E0A021", "pink": "#E24D8B", "purple": "#9887EF",
+    "yellow": "#D28E05", "info": "#84B9F3",
+    "text": "#EEF3FC", "text_muted": "#A3B3CE", "text_subtle": "#8496B6",
+    "border": "#223056", "border2": "#33446F", "separator": "#223056",
+    "grad_start": "#4C95FF", "grad_mid": "#4C95FF", "grad_end": "#4C95FF",
+    "plotly": "chain_dark",
+    "risk": {"Critical": "#E0343C", "High": "#D28E05", "Medium": "#00A888", "Low": "#338CED", "Clean": "#5A6D96"},
+    "diverging": [[0, "#EB6263"], [0.5, "#26335A"], [1, "#519CED"]],
 }
-
 LIGHT = {
-    # Backgrounds
-    "bg":           "#F0F4FF",   # Subtle cool white (iOS tinted)
-    "bg2":          "#E8EEFF",
-    "sidebar":      "rgba(255,255,255,0.92)",
-    "card":         "#FFFFFF",
-    "card2":        "#F7F8FF",
-    "glass":        "rgba(255,255,255,0.78)",
-
-    # iOS system colors (light variant)
-    "primary":      "#007AFF",   # iOS Blue
-    "primary2":     "#0A84FF",
-    "accent":       "#5856D6",   # iOS Indigo
-    "teal":         "#32ADE6",   # iOS Teal
-    "success":      "#34C759",   # iOS Green
-    "danger":       "#FF3B30",   # iOS Red
-    "warning":      "#FF9500",   # iOS Orange
-    "pink":         "#FF2D55",   # iOS Pink
-    "purple":       "#AF52DE",   # iOS Purple
-    "yellow":       "#FFCC00",   # iOS Yellow
-
-    # Typography
-    "text":         "#1C1C1E",   # iOS Label
-    "text_muted":   "#636366",   # iOS Secondary Label
-    "text_subtle":  "#AEAEB2",   # iOS Tertiary Label
-
-    # Structural
-    "border":       "rgba(60,60,67,0.12)",
-    "border2":      "rgba(60,60,67,0.20)",
-    "separator":    "rgba(60,60,67,0.18)",
-
-    # Semantic
-    "info":         "#32ADE6",
-
-    # Plotly template
-    "plotly":       "plotly_white",
-
-    # Gradient stops
-    "grad_start":   "#007AFF",
-    "grad_mid":     "#5856D6",
-    "grad_end":     "#AF52DE",
+    "bg": "#F4F7FC", "bg2": "#F4F7FC", "sidebar": "#FFFFFF", "card": "#FFFFFF", "card2": "#EDF2FA",
+    "glass": "rgba(255,255,255,0.95)", "field": "#FFFFFF",
+    "primary": "#1F66D6", "primary2": "#1757AC", "button": "#1F66D6", "accent": "#6A4CE2", "teal": "#008A72",
+    "success": "#0B7A4B", "danger": "#C8242C", "warning": "#9A5B00", "pink": "#C2356F", "purple": "#6A4CE2",
+    "yellow": "#D98A00", "info": "#1757AC",
+    "text": "#101A30", "text_muted": "#51617D", "text_subtle": "#5F6F8B",
+    "border": "#D5DEEC", "border2": "#B9C6DB", "separator": "#D5DEEC",
+    "grad_start": "#1F66D6", "grad_mid": "#1F66D6", "grad_end": "#1F66D6",
+    "plotly": "chain_light",
+    "risk": {"Critical": "#C8242C", "High": "#D98A00", "Medium": "#009A80", "Low": "#2F6FE0", "Clean": "#A9BAD6"},
+    "diverging": [[0, "#C8242C"], [0.5, "#EFEFEF"], [1, "#1F66D6"]],
 }
+
+for _p in (DARK, LIGHT):
+    _axis = dict(gridcolor=_p["border"], linecolor=_p["border2"], zerolinecolor=_p["border2"], automargin=True)
+    pio.templates[_p["plotly"]] = go.layout.Template(layout=dict(
+        colorway=[_p["primary"], _p["yellow"], _p["teal"], _p["pink"], _p["accent"]],
+        font=dict(family="Hanken Grotesk, Segoe UI, sans-serif", color=_p["text_muted"], size=13),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", xaxis=_axis, yaxis=_axis,
+        colorscale=dict(diverging=_p["diverging"]),
+        hoverlabel=dict(bgcolor=_p["card2"], bordercolor=_p["border2"], font=dict(color=_p["text"], family="Hanken Grotesk, Segoe UI, sans-serif"), align="left"),
+        scene={a: dict(gridcolor=_p["border"], backgroundcolor="rgba(0,0,0,0)", color=_p["text_muted"]) for a in ("xaxis", "yaxis", "zaxis")}))
 
 
 def get_palette() -> dict:
@@ -98,13 +54,14 @@ def get_palette() -> dict:
 
 
 def inject_css(dark: bool) -> None:
+    from utils.ui import SCENES_CSS
     p = DARK if dark else LIGHT
 
     # ── Base app overrides ───────────────────────────────────────────────
     if dark:
         base = f"""
     .stApp{{
-        background:linear-gradient(160deg,{p['bg']} 0%,{p['bg2']} 100%)!important;
+        background:{p['bg']}!important;
         min-height:100vh;
     }}
     section[data-testid="stSidebar"]{{
@@ -140,7 +97,7 @@ def inject_css(dark: bool) -> None:
         transition:all 0.18s cubic-bezier(0.34,1.56,0.64,1)!important;
     }}
     .stButton>button[kind="primary"]{{
-        background:linear-gradient(135deg,{p['primary']},{p['accent']})!important;
+        background:{p['button']}!important;
         border:none!important;color:white!important;
         box-shadow:0 4px 16px rgba(10,132,255,0.30)!important;
     }}
@@ -152,7 +109,7 @@ def inject_css(dark: bool) -> None:
     else:
         base = f"""
     .stApp{{
-        background:linear-gradient(160deg,#EBF3FF 0%,#F2F0FF 45%,#FDF0FF 100%)!important;
+        background:{p['bg']}!important;
         min-height:100vh;
     }}
     section[data-testid="stSidebar"]{{
@@ -182,7 +139,7 @@ def inject_css(dark: bool) -> None:
     .stTabs [aria-selected="true"]{{background:{p['primary']}!important;color:#fff!important;}}
     .stDownloadButton>button,.stButton>button{{border-radius:10px!important;font-weight:600!important;font-size:0.84rem!important;transition:all 0.18s cubic-bezier(0.34,1.56,0.64,1)!important;}}
     .stButton>button[kind="primary"]{{
-        background:linear-gradient(135deg,{p['primary']},{p['accent']})!important;
+        background:{p['button']}!important;
         border:none!important;color:white!important;
         box-shadow:0 4px 16px rgba(0,122,255,0.28)!important;
     }}
@@ -190,14 +147,13 @@ def inject_css(dark: bool) -> None:
     .stDataFrame{{background:{p['card']}!important;border-radius:12px!important;overflow:hidden;border:1px solid {p['border']}!important;box-shadow:0 2px 8px rgba(0,0,0,0.04)!important;}}
     .stDataFrame th{{background:linear-gradient(90deg,rgba(0,122,255,0.06),rgba(88,86,214,0.04))!important;color:{p['text']}!important;font-weight:700!important;}}
     .stDataFrame td{{color:{p['text']}!important;}}
-    section[data-testid="stSidebar"] *{{color:{p['text']}!important;}}
 """
 
     css = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;0,14..32,800;0,14..32,900;1,14..32,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..750&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif!important;-webkit-font-smoothing:antialiased;}}
+html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:antialiased;}}
 #MainMenu,footer,[data-testid="stToolbar"]{{visibility:hidden;}}
 
 {base}
@@ -207,7 +163,7 @@ html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSy
 ══════════════════════════════════════════ */
 .product-badge{{
     display:inline-block;
-    background:linear-gradient(135deg,{p['primary']},{p['accent']});
+    background:{p['button']};
     color:#fff;border-radius:999px;padding:3px 12px;
     font-size:0.62rem;font-weight:800;letter-spacing:1.5px;
     text-transform:uppercase;vertical-align:middle;
@@ -218,7 +174,7 @@ html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSy
    PAGE HEADERS
 ══════════════════════════════════════════ */
 .main-header{{
-    font-family:'Inter',sans-serif;font-size:2.1rem;font-weight:900;letter-spacing:-1px;
+    font-family:{FONT};font-size:2.1rem;font-weight:900;letter-spacing:-1px;
     background:linear-gradient(135deg,{p['grad_start']} 0%,{p['grad_mid']} 50%,{p['grad_end']} 100%);
     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
     text-align:center;margin-bottom:0.3rem;line-height:1.15;}}
@@ -367,26 +323,9 @@ html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSy
 /* ══════════════════════════════════════════
    RISK BADGES
 ══════════════════════════════════════════ */
-.risk-critical{{
-    background:{'rgba(255,69,58,0.14)' if dark else '#FFE5E3'};
-    color:{'#FF6B63' if dark else '#C0392B'};
-    padding:3px 12px;border-radius:999px;font-size:0.72rem;font-weight:700;
-    border:1px solid {'rgba(255,69,58,0.30)' if dark else 'rgba(255,59,48,0.30)'};}}
-.risk-high{{
-    background:{'rgba(255,159,10,0.12)' if dark else '#FFF3E0'};
-    color:{'#FFAA30' if dark else '#D4710A'};
-    padding:3px 12px;border-radius:999px;font-size:0.72rem;font-weight:700;
-    border:1px solid {'rgba(255,159,10,0.28)' if dark else 'rgba(255,149,0,0.28)'};}}
-.risk-medium{{
-    background:{'rgba(255,214,10,0.10)' if dark else '#FFFDE7'};
-    color:{'#FFD60A' if dark else '#8B6900'};
-    padding:3px 12px;border-radius:999px;font-size:0.72rem;font-weight:700;
-    border:1px solid {'rgba(255,214,10,0.22)' if dark else 'rgba(255,204,0,0.28)'};}}
-.risk-low{{
-    background:{'rgba(48,209,88,0.09)' if dark else '#E8F9EC'};
-    color:{'#34D163' if dark else '#1A7F37'};
-    padding:3px 12px;border-radius:999px;font-size:0.72rem;font-weight:700;
-    border:1px solid {'rgba(48,209,88,0.22)' if dark else 'rgba(52,199,89,0.25)'};}}
+.risk-critical,.risk-high,.risk-medium,.risk-low{{display:inline-flex;align-items:center;gap:7px;padding:3px 12px;border-radius:999px;font-size:0.8rem;font-weight:650;color:{p['text']};background:{p['card2']};}}
+.risk-critical::before,.risk-high::before,.risk-medium::before,.risk-low::before{{content:'';width:9px;height:9px;border-radius:3px;background:var(--c);}}
+.risk-critical{{--c:{p['risk']['Critical']};}}.risk-high{{--c:{p['risk']['High']};}}.risk-medium{{--c:{p['risk']['Medium']};}}.risk-low{{--c:{p['risk']['Low']};}}
 
 /* ══════════════════════════════════════════
    FORMULA / CODE BLOCKS
@@ -440,14 +379,14 @@ html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSy
 }}
 .sidebar-logo-icon{{
     width:56px;height:56px;border-radius:16px;margin:0 auto 0.6rem;
-    background:linear-gradient(135deg,{p['primary']},{p['accent']});
+    background:{p['button']};
     display:flex;align-items:center;justify-content:center;
     font-size:1.8rem;
     box-shadow:{'0 8px 24px rgba(10,132,255,0.35)' if dark else '0 8px 24px rgba(0,122,255,0.30)'};
 }}
 .sidebar-product-name{{
     font-size:0.98rem;font-weight:800;letter-spacing:-0.3px;
-    background:linear-gradient(135deg,{p['primary']},{p['accent']});
+    background:{p['button']};
     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
 }}
 .sidebar-tagline{{
@@ -481,9 +420,9 @@ html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSy
     padding:2rem 0 1rem;letter-spacing:0.3px;}}
 .footer-text strong{{color:{p['text_muted']};}}
 .stDataFrame td{{white-space:pre-wrap!important;word-break:break-all!important;}}
-.stDataFrame th{{font-family:'Inter',sans-serif!important;font-weight:700!important;letter-spacing:0.2px!important;}}
-[data-testid="metric-container"] [data-testid="stMetricValue"]{{font-family:'Inter',sans-serif;font-weight:800;font-size:1.7rem!important;letter-spacing:-0.5px;}}
-.stTabs [data-baseweb="tab"]{{font-family:'Inter',sans-serif;font-weight:600;font-size:0.83rem;padding:6px 14px!important;}}
+.stDataFrame th{{font-family:{FONT}!important;font-weight:700!important;letter-spacing:0.2px!important;}}
+[data-testid="metric-container"] [data-testid="stMetricValue"]{{font-family:{FONT};font-weight:800;font-size:1.7rem!important;letter-spacing:-0.5px;}}
+.stTabs [data-baseweb="tab"]{{font-family:{FONT};font-weight:600;font-size:0.83rem;padding:6px 14px!important;}}
 [data-testid="stSidebar"] hr{{border-color:{p['separator']}!important;margin:0.6rem 0!important;}}
 .stApp hr{{border-color:{p['separator']}!important;opacity:0.6;}}
 .stApp [data-testid="stMarkdownContainer"] a{{color:{p['primary']}!important;text-decoration:none!important;}}
@@ -663,20 +602,146 @@ html,body,[class*="css"]{{font-family:'Inter',system-ui,-apple-system,BlinkMacSy
 .conn-pill:hover{{transform:scale(1.02);box-shadow:{'0 2px 12px rgba(48,209,88,0.15)' if dark else '0 2px 8px rgba(52,199,89,0.12)'};}}
 
 /* ══════════════════════════════════════════
-   ANIMATED TAB INDICATOR
-══════════════════════════════════════════ */
-.stTabs [aria-selected="true"]{{
-    background:linear-gradient(135deg,{p['primary']},{p['accent']})!important;
-    box-shadow:0 2px 12px {'rgba(10,132,255,0.35)' if dark else 'rgba(0,122,255,0.25)'}!important;
-    transition:all 0.2s cubic-bezier(0.34,1.56,0.64,1)!important;}}
-.stTabs [data-baseweb="tab"]:hover{{
-    background:{'rgba(10,132,255,0.10)' if dark else 'rgba(0,122,255,0.07)'}!important;
-    color:{p['text']}!important;}}
-
-/* ══════════════════════════════════════════
    SIDEBAR LOGO ANIMATION
 ══════════════════════════════════════════ */
 .sidebar-logo-icon{{animation:floatUp 4s ease-in-out infinite;}}
+/* ══════════════════════════════════════════
+   SCREENS: header with a small animated scene, cards, meters
+══════════════════════════════════════════ */
+:root{{--sans:{FONT};--ink:{p['text']};--soft:{p['text_muted']};--card:{p['card']};--low:{p['card2']};--line:{p['border']};--blue:{p['primary']};
+--node:{'#5A6D96' if dark else '#A9BAD6'};--wire:{'#2A3A64' if dark else '#CCD8EA'};--risk4:{p['risk']['Critical']};--ease:cubic-bezier(.2,.8,.2,1);}}
+{SCENES_CSS}
+.page-head{{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:center;margin-bottom:1rem;padding:6px 6px 6px 30px;border-radius:20px;background:{p['card']};border:1px solid {p['border']};}}
+.page-head h1{{margin:0;padding:0;font-size:clamp(1.8rem,3vw,2.6rem);line-height:1.08;letter-spacing:-.035em;font-weight:680;color:{p['text']};}}
+.page-head p{{margin:10px 0 0;max-width:34em;font-size:1.05rem;line-height:1.5;color:{p['text_muted']};}}
+.page-head .sc{{height:150px;border-radius:14px;background:{p['card2']};padding:10px;}}
+.meter-card,.risk-banner{{background:{p['card']};border:1px solid {p['border']};border-radius:14px;}}
+.meter-card{{padding:22px 26px;}}
+.meter-top{{display:flex;justify-content:space-between;align-items:baseline;font-size:1.25rem;font-weight:620;color:{p['text']};}}
+.meter-top b{{font-size:3rem;line-height:1;letter-spacing:-.05em;font-weight:680;font-variant-numeric:tabular-nums;}}
+.meter-track{{position:relative;height:16px;margin:16px 0 6px;border-radius:16px;background:{p['card2']};overflow:hidden;}}
+.meter-track i{{display:block;height:100%;width:var(--w);border-radius:16px;background:{p['primary']};transform-origin:0 50%;animation:growX 1s var(--ease) both;}}
+.meter-track s{{position:absolute;top:0;bottom:0;width:2px;background:{p['card']};}}
+.meter-scale{{display:flex;font-size:.88rem;color:{p['text_muted']};}}
+.meter-card p{{margin:14px 0 0;color:{p['text_muted']};overflow-wrap:anywhere;}}
+.meter-card code{{font-family:'JetBrains Mono',monospace;font-size:.82rem;color:{p['text']};background:none;}}
+.risk-banner{{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:14px 20px;color:{p['text_muted']};}}
+.risk-banner i{{width:14px;height:14px;border-radius:4px;background:var(--c);}}
+.risk-banner b{{font-size:1.1rem;color:{p['text']};}}
+.tiers{{display:flex;gap:2px;height:22px;border-radius:7px;overflow:hidden;}}
+.tiers i{{background:var(--c);transform-origin:0 50%;animation:growX .9s var(--ease) both;}}
+.tier-row{{display:grid;grid-template-columns:14px 1fr auto auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid {p['border']};color:{p['text']};}}
+.tier-row i{{width:12px;height:12px;border-radius:4px;background:var(--c);}}
+.tier-row span{{color:{p['text_muted']};}}
+@keyframes growX{{from{{transform:scaleX(0);}}}}
+
+/* ══════════════════════════════════════════
+   STREAMLIT'S OWN PARTS, coloured for the chosen mode
+══════════════════════════════════════════ */
+.stApp{{color:{p['text']};}}
+[data-testid="stHeader"]{{background:transparent!important;}}
+[data-testid="stExpandSidebarButton"],[data-testid="stExpandSidebarButton"] *,[data-testid="stSidebarCollapseButton"] *{{visibility:visible!important;color:{p['text']}!important;}}
+[data-testid="stMainBlockContainer"]{{padding-top:2.2rem!important;padding-bottom:2rem!important;max-width:1360px;}}
+[data-testid="stSidebarHeader"]{{height:2.6rem;padding-bottom:0;margin-bottom:0;}}
+.stApp h2,.stApp h3,.stApp h4{{letter-spacing:-.02em;font-weight:650;}}
+.stApp hr{{border-color:{p['separator']}!important;opacity:1;margin:.9rem 0!important;}}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{{color:{p['text_muted']}!important;opacity:1!important;font-size:.95rem!important;}}
+
+.stMain [data-testid="stMetric"]{{height:100%;background:{p['card']};border:1px solid {p['border']};border-radius:14px;padding:14px 18px;}}
+.stApp [data-testid="stMetricLabel"] p{{color:{p['text_muted']}!important;font-size:.92rem!important;}}
+.stApp [data-testid="stMetricValue"]{{color:{p['text']}!important;font-weight:650!important;letter-spacing:-.03em;font-variant-numeric:tabular-nums;}}
+.stApp [data-testid="stMetricValue"] *{{color:{p['text']}!important;}}
+.stApp [data-testid="stMetricDelta"],.stApp [data-testid="stMetricDelta"] *{{color:{p['text_muted']}!important;background:none!important;padding-left:0;}}
+[class*="st-key-tier-"] [data-testid="stMetric"]{{border-top:4px solid var(--c);}}
+.st-key-tier-critical{{--c:{p['risk']['Critical']};}}.st-key-tier-high{{--c:{p['risk']['High']};}}.st-key-tier-medium{{--c:{p['risk']['Medium']};}}.st-key-tier-low{{--c:{p['risk']['Low']};}}
+
+.stApp .stButton>button,.stApp .stDownloadButton>button{{background:{p['card']}!important;border:1px solid {p['border2']}!important;color:{p['text']}!important;min-height:2.75rem;box-shadow:none!important;transition:border-color .15s,background .15s,transform .15s!important;}}
+.stApp .stButton>button *,.stApp .stDownloadButton>button *{{color:inherit!important;}}
+.stApp .stButton>button:hover,.stApp .stDownloadButton>button:hover{{border-color:{p['primary']}!important;background:{p['card2']}!important;transform:none!important;}}
+.stApp .stButton>button:active{{transform:scale(.98)!important;}}
+.stApp .stButton>button[kind="primary"]{{background:{p['button']}!important;border-color:{p['button']}!important;color:#fff!important;}}
+.stApp .stButton>button[kind="primary"]:hover{{background:{'#2F74E6' if dark else '#1757AC'}!important;}}
+.stApp :focus-visible{{outline:3px solid {p['primary']}!important;outline-offset:2px;}}
+
+.stApp [data-testid="stWidgetLabel"] p{{color:{p['text']}!important;font-weight:550;}}
+.stApp [data-testid="stTextInputRootElement"],.stApp [data-testid="stNumberInputContainer"],.stApp [data-testid="stSelectbox"] [data-baseweb="select"]>div,.stApp [data-testid="stSelectbox"] [role="group"]{{background:{p['field']}!important;border:1px solid {p['border2']}!important;border-radius:10px!important;}}
+.stApp [data-testid="stTextInputRootElement"]:focus-within,.stApp [data-testid="stNumberInputContainer"]:focus-within{{border-color:{p['primary']}!important;}}
+.stApp [data-testid="stTextInputRootElement"] *,.stApp [data-testid="stNumberInputContainer"] *,.stApp [data-testid="stSelectbox"] [data-baseweb="select"] *{{background:transparent!important;color:{p['text']}!important;border-color:transparent;box-shadow:none!important;}}
+.stApp [data-testid="stSelectbox"] input,.stApp [data-testid="stSelectbox"] button{{background:transparent!important;color:{p['text']}!important;}}
+.stApp input{{border:0!important;box-shadow:none!important;-webkit-text-fill-color:{p['text']};caret-color:{p['text']};}}
+.stApp .stTextInput input,.stApp .stNumberInput input{{border:0!important;box-shadow:none!important;background:transparent!important;}}
+.stApp input::placeholder{{color:{p['text_subtle']}!important;-webkit-text-fill-color:{p['text_subtle']};opacity:1!important;}}
+[data-baseweb="popover"]>div,[data-baseweb="popover"] ul,[data-testid="stSelectboxVirtualDropdown"],[data-testid="stTooltipContent"]{{background:{p['card']}!important;color:{p['text']}!important;}}
+[data-baseweb="popover"] li,[data-testid="stSelectboxVirtualDropdown"] *,[data-testid="stTooltipContent"] *{{color:{p['text']}!important;}}
+[data-baseweb="popover"] li:hover,[role="option"]:hover,[role="option"][aria-selected="true"]{{background:{p['card2']}!important;}}
+[data-testid="stTooltipIcon"] svg{{stroke:{p['text_subtle']}!important;}}
+[data-testid="stSliderTickBar"] *,[data-testid="stSliderThumbValue"]{{color:{p['text_muted']}!important;}}
+
+.stApp [data-testid="stRadioOption"]{{border-radius:10px;padding:7px 10px;margin:0;width:100%;transition:background .15s;}}
+.stApp [data-testid="stRadioOption"] p{{color:{p['text']}!important;}}
+.stApp [data-testid="stRadioOption"]:hover{{background:{p['card2']};}}
+[data-testid="stSidebar"] [data-testid="stRadio"],[data-testid="stSidebar"] [role="radiogroup"]{{width:100%;gap:2px;}}
+[data-testid="stSidebar"] [role="radiogroup"]{{align-items:stretch!important;}}
+[data-testid="stSidebar"] [data-testid="stRadioOption"]>div>div:first-child:not([data-testid]){{display:none!important;}}
+[data-testid="stSidebar"] [data-testid="stRadioOption"]:has(input:checked){{background:{p['button']};}}
+[data-testid="stSidebar"] [data-testid="stRadioOption"]:has(input:checked) *{{color:#fff!important;}}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] p{{font-size:1rem!important;font-weight:550;}}
+
+.stTabs [role="tablist"],.stTabs [data-baseweb="tab-list"]{{background:{p['card2']}!important;border-radius:12px!important;padding:4px!important;gap:4px!important;border:0!important;width:fit-content;max-width:100%;}}
+.stTabs [role="tab"]{{border-radius:9px!important;padding:8px 16px!important;height:auto!important;background:transparent!important;}}
+.stTabs [role="tab"] p{{color:{p['text_muted']}!important;font-weight:600!important;font-size:.95rem!important;}}
+.stTabs [role="tab"]:hover p{{color:{p['text']}!important;}}
+.stTabs [role="tab"][aria-selected="true"]{{background:{p['card']}!important;box-shadow:0 1px 3px rgba(8,16,40,.18)!important;}}
+.stTabs [role="tab"][aria-selected="true"] p{{color:{p['text']}!important;}}
+.stTabs [data-baseweb="tab-highlight"],.stTabs [data-baseweb="tab-border"],.stTabs [class*="SelectionIndicator"]{{display:none!important;}}
+
+.stApp [data-testid="stExpander"] details{{background:{p['card']}!important;border:0!important;}}
+.stApp [data-testid="stExpander"] summary,.stApp [data-testid="stExpander"] summary *{{color:{p['text']}!important;background:transparent!important;}}
+.stApp [data-testid="stMarkdownContainer"] li{{color:{p['text_muted']};}}
+.stApp [data-testid="stMarkdownContainer"] strong{{color:{p['text']};}}
+.stApp [data-testid="stMarkdownContainer"] code{{background:{p['card2']}!important;color:{p['text']}!important;}}
+.stApp table{{color:{p['text']}!important;}}.stApp table th,.stApp table td{{border-color:{p['border']}!important;color:{p['text']}!important;}}
+.stApp [data-testid="stCode"],.stApp [data-testid="stCode"] pre{{background:{p['card2']}!important;border-radius:12px;}}
+.stApp [data-testid="stCode"] code,.stApp [data-testid="stCode"] code *{{color:{p['text']}!important;background:none!important;}}
+.stApp [data-testid="stAlertContainer"]{{background:{p['card2']}!important;border:1px solid {p['border2']}!important;border-radius:12px!important;}}
+.stApp [data-testid="stAlertContainer"] *{{color:{p['text']}!important;}}
+.stApp [data-testid="stDataFrame"]{{border:1px solid {p['border']}!important;border-radius:12px!important;overflow:hidden;box-shadow:none!important;}}
+{'' if dark else '.stApp [data-testid="stDataFrameResizable"]{filter:invert(1) hue-rotate(180deg) saturate(.8) brightness(1.1);}'}
+.stApp .stPlotlyChart{{background:{p['card']};border:1px solid {p['border']};border-radius:14px;overflow:hidden;}}
+.stApp .stPlotlyChart .barlayer{{animation:rise .8s var(--ease) both;}}
+.stApp .stPlotlyChart .scatterlayer .lines{{animation:sweep 1.1s var(--ease) both;}}
+@keyframes rise{{from{{clip-path:inset(100% 0 0 0);}}to{{clip-path:inset(0);}}}}
+@keyframes sweep{{from{{clip-path:inset(-10px 100% -10px 0);}}to{{clip-path:inset(-10px);}}}}
+
+[class*="st-key-card-"]{{background:{p['card']};border:1px solid {p['border']};border-radius:14px;padding:18px 20px;}}
+.stApp [data-testid="stCheckbox"] label>div:first-of-type:not([data-testid]){{outline:1px solid {p['border2']};}}
+{'' if dark else '.stApp [data-testid="stCheckbox"] label:not(:has(input:checked))>div:not(:has([data-testid="stMarkdownContainer"])){background:#B9C6DB!important;}'}
+.stApp .stIFrame,.stApp iframe[data-testid="stIFrame"]{{border:1px solid {p['border']};border-radius:14px;}}
+.layer-card{{background:{p['card']};box-shadow:none;}}
+.layer-title,.layer-detail{{font-size:.95rem;}}
+
+/* quieter sidebar */
+.sidebar-logo{{display:flex;align-items:center;gap:12px;text-align:left;padding:0 0 1.3rem;}}
+.sidebar-logo svg{{width:42px;flex:none;}}
+.sidebar-product-name{{font-size:1.2rem;font-weight:680;letter-spacing:-.03em;background:none;-webkit-text-fill-color:{p['text']};}}
+.sidebar-tagline{{font-size:.88rem;letter-spacing:0;text-transform:none;font-weight:450;color:{p['text_muted']};margin:0;}}
+.section-label{{font-size:.92rem;letter-spacing:0;text-transform:none;font-weight:650;color:{p['text']}!important;margin:.3rem 0;}}
+.conn-pill,.conn-pill.connected,.conn-pill.disconnected{{border:0;background:none;padding:3px 0;font-size:.92rem;font-weight:500;color:{p['text_muted']};}}
+.conn-pill:hover{{transform:none;box-shadow:none;}}
+.status-dot-red{{background:{p['text_subtle']};}}
+.protocol-tag,.event-tag{{background:{p['card2']};color:{p['text']};border:0;font-family:{FONT};}}
+.formula-block{{border:0;border-radius:12px;background:{p['card2']};color:{p['text']};}}
+.layer-card,.layer-card:hover,.metric-card:hover,.formula-block:hover{{transform:none;}}
+.footer-text{{color:{p['text_muted']};font-size:.88rem;letter-spacing:0;padding:.4rem 0 0;text-align:left;}}
+@media(max-width:820px){{.page-head{{grid-template-columns:minmax(0,1fr);padding:22px 10px 10px;gap:16px;}}.page-head>div:first-child{{padding:0 10px;}}.page-head .sc{{height:120px;}}}}
+@media(prefers-reduced-motion:reduce){{.stApp *,.stApp *::before,.stApp *::after{{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}}}}
 </style>"""
 
+
     st.markdown(css, unsafe_allow_html=True)
+
+
+def landing_css() -> None:
+    """The landing page fills the window: no side padding, no sidebar."""
+    st.html("""<style>[data-testid="stMainBlockContainer"]{padding:0!important;max-width:none!important}
+[data-testid="stHeader"],[data-testid="stSidebar"]{display:none!important}[data-testid="stMainBlockContainer"]>div{gap:0}</style>""")

@@ -1,0 +1,46 @@
+<div class="lp">
+<header class="nav"><b class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/><path d="M9 21L16 10L23 21"/><circle cx="9" cy="21" r="3.4"/><circle cx="16" cy="10" r="3.4"/><circle cx="23" cy="21" r="3.4"/></svg>ChainIntel Pro</b>
+<nav aria-label="Page"><button type="button" data-to="try">Try it</button><button type="button" data-to="screens">Screens</button><button type="button" data-to="steps">How it works</button><button type="button" data-to="limits">Limits</button></nav>
+<button type="button" class="btn quiet small" id="theme"></button><button type="button" class="btn main small" data-open="🏠 Overview">Open the dashboard</button></header>
+
+<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="wrap">
+<h1>Read the links between Ethereum wallets</h1>
+<div class="lead"><p>ChainIntel Pro learns from recorded transfers. It scores how plausible a transfer between two wallets is, and finds the wallets that behave unlike the rest.</p>
+<div class="acts"><button type="button" class="btn main" data-open="🏠 Overview">Open the dashboard</button><button type="button" class="btn quiet" data-to="try">Try a real pair</button></div></div>
+<p class="tip" id="tip" role="status">Point at the graph. These are real wallets from the dataset.</p>
+</div></section>
+
+<section class="demo" id="try"><div class="wrap"><div class="sheet">
+<header><h2>Would this wallet send to that one?</h2><button type="button" class="btn line small" id="swap">Swap direction</button></header>
+<div class="picks" id="picks" role="group" aria-label="Example pairs"></div>
+<div class="two"><div class="pair"><div class="who"><span>Sender</span><code id="from"></code></div><div class="wire" aria-hidden="true"><i></i><i></i><i></i></div><div class="who"><span>Receiver</span><code id="to"></code></div></div>
+<div class="score"><h3>What the model weighs</h3><ul id="signals"><li><span>Pair match</span><b></b><i></i></li><li><span>Sender activity</span><b></b><i></i></li><li><span>Receiver activity</span><b></b><i></i></li></ul>
+<div class="total"><strong id="p">0.000</strong><div class="track"><i id="fill"></i></div></div></div></div>
+<p class="verdict" id="verdict" role="status"></p>
+</div></div></section>
+
+<section class="facts" aria-label="The dataset"><div class="wrap"><dl id="facts"><div><dt>wallets in the graph</dt><dd></dd></div><div><dt>recorded transfers</dt><dd></dd></div><div><dt>wallets flagged as unusual</dt><dd></dd></div></dl></div></section>
+
+<section id="screens"><div class="wrap head"><h2>Eight ways to look at the same graph</h2><div class="arrows"><button type="button" id="pause" aria-pressed="false" aria-label="Pause animations"></button><button type="button" id="prev" aria-label="Previous screens">←</button><button type="button" id="next" aria-label="Next screens">→</button></div></div>
+<ul class="rail" id="rail"><!--cards--></ul></section>
+
+<section id="steps" class="steps"><div class="wrap panel"><div><h2>How a transfer becomes a score</h2><ol id="list">
+<li><button type="button"><b>Collect</b><span>Transfers recorded on Ethereum in two short windows become a graph.</span></button></li>
+<li><button type="button"><b>Describe</b><span>Each wallet gets eight facts, such as how much it sent and how many wallets it deals with.</span></button></li>
+<li><button type="button"><b>Look around</b><span>The model mixes in the facts of a wallet’s neighbours, then of their neighbours.</span></button></li>
+<li><button type="button"><b>Score the pair</b><span>A sender and a receiver are compared, and direction counts.</span></button></li>
+<li><button type="button"><b>Find the odd ones</b><span>The two per cent of wallets least like the others are marked for a person to look at.</span></button></li></ol></div>
+<svg class="scene" id="scene" viewBox="0 0 420 340" aria-hidden="true">
+<g class="wires"><path d="M210 170L95 85"/><path d="M210 170L75 215"/><path d="M210 170L190 300"/><path d="M210 170L320 90"/><path d="M95 85L40 40"/><path d="M320 90L385 50"/></g><path class="pairline" d="M210 170L345 235"/>
+<g class="far"><circle cx="40" cy="40" r="10"/><circle cx="385" cy="50" r="10"/></g><g class="near"><circle cx="95" cy="85" r="14"/><circle cx="75" cy="215" r="14"/><circle cx="190" cy="300" r="14"/><circle cx="320" cy="90" r="14"/></g>
+<circle class="me" cx="210" cy="170" r="24"/><circle class="other" cx="345" cy="235" r="18"/><g class="odd2"><circle cx="350" cy="312" r="11"/><circle class="halo" cx="350" cy="312" r="20"/></g>
+<g class="bits"><rect x="172" y="206" width="6" height="22" rx="2"/><rect x="182" y="212" width="6" height="16" rx="2"/><rect x="192" y="200" width="6" height="28" rx="2"/><rect x="202" y="216" width="6" height="12" rx="2"/><rect x="212" y="208" width="6" height="20" rx="2"/><rect x="222" y="214" width="6" height="14" rx="2"/><rect x="232" y="203" width="6" height="25" rx="2"/><rect x="242" y="211" width="6" height="17" rx="2"/></g></svg></div></section>
+
+<section id="limits" class="limits"><div class="wrap"><h2>What it cannot tell you</h2><div>
+<details open><summary>Is a flagged wallet a criminal?</summary><p>No. The data has no fraud labels. Flagged means unusual, and a person has to decide what it means.</p></details>
+<details><summary>Does a high score mean a transfer will happen?</summary><p>No. The score separates real pairs from random pairs well. When both wallets are already active, it does little better than guessing.</p></details>
+<details><summary>How recent is the data?</summary><p>The model learned from two short windows, 15 August 2023 and 9 February 2026. The live explorer reads the chain as it is now.</p></details>
+</div></div></section>
+
+<footer><div class="wrap"><h2>Start with the wallets that stand out</h2><button type="button" class="btn main" data-open="🚨 Anomaly Detection">Open anomaly detection</button></div></footer>
+</div>

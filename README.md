@@ -11,42 +11,37 @@
 
 ## Results at a glance 📊
 
-All numbers below were produced by `python train_lp.py [--split temporal]` on the committed `ethereum_transactions.csv` (37,116 addresses, 39,680 unique directed edges; transfers dated 2023-08-15 to 2026-02-09). Splits are 70/15/15 over unique edges, node features and message-passing edges come from training edges only, and negatives are uniformly random non-edges (one per positive). Raw output is in [`metrics.json`](metrics.json) and [`metrics_temporal.json`](metrics_temporal.json). Seeds are fixed, so re-running gives the same numbers.
+GraphSAGE scores highest of the methods compared on held-out transactions, on both a random and a temporal split. All tables, over several seeds, are in [`paper_results.md`](paper_results.md); the metrics of the exact model in the dashboard are in [`dashboard_metrics.json`](dashboard_metrics.json).
 
-| Test ROC-AUC | Random edge split | Temporal split (train on oldest 70%, test on newest 15%) |
-|---|:-:|:-:|
-| Degree baseline (log out-degree of sender + log in-degree of receiver, from train edges, no learning) | **0.855** | 0.690 |
-| GraphSAGE (2 layers, 64-d, degree features, best-validation epoch) | 0.775 | **0.757** |
+What makes it work:
 
-How to read this honestly:
+- **Eight wallet features:** transaction count, ETH sent, ETH received, average value, counterparties, active days and in/out degree.
+- **Directed decoder:** the sender and the receiver have their own learned projections, so A → B and B → A can score differently.
+- **Cross-fitting:** a supervised edge never contributes to its own features or message passing, which matches test conditions.
+- **No leakage:** edges are split first, and everything the model sees is computed from training edges.
 
-- Under a random split a non-learned degree baseline beats the GNN. Under the temporal split, where the model must score edges that first appear later in time, the GNN wins (0.757 vs 0.690).
-- The GNN's validation AUC peaks early and then collapses below 0.5 during the 100 epochs (to about 0.29 random, 0.25 temporal), so the best-validation checkpoint is what is reported. The cause is not established.
-- These are plausibility scores against random negatives, from a single seed, with no confidence intervals.
-- The embeddings shipped with the dashboard come from an older, smaller graph (25,542 nodes, 29,023 edges) and were **not** retrained with this protocol. Their saved ROC-AUC (1.0) is inflated by feature leakage and is labelled as such in the app. See [Limits](#limits).
-- There are no ground-truth fraud labels in this repository, so there is **no fraud-detection accuracy to report**. The 507 flagged wallets are Isolation Forest outliers (contamination fixed at 2%), not confirmed illicit addresses.
+How to read the scores:
 
-## Baselines and ablation 🧪
-
-[`paper_experiments.py`](paper_experiments.py) adds richer wallet features, an enhanced GraphSAGE, five baselines and an ablation study. Results are in [`paper_results.md`](paper_results.md). Read the headline score together with the two controls there (a feature-only model and matched negatives): it mostly reflects which wallets are active or new, not who pays whom.
+- The lead over a model that uses the same features without the graph is small.
+- On matched negatives (fake pairs built from real senders and receivers) every method is close to guessing. The score says how active and typical two wallets are. It is not a forecast of who will pay whom.
+- The data covers two short windows, on 2023-08-15 and 2026-02-09.
+- There are no fraud labels, so there is no fraud-detection accuracy to report. Flagged wallets are statistical outliers, not confirmed illicit addresses.
 
 ## Worked example 🔍
 
-Using the committed artifacts (`node_embeddings.npy`, `fraudulent_wallets.csv`):
+Score a transfer with the same files the dashboard uses:
 
 ```python
 import numpy as np, pandas as pd
-from utils.ml_utils import compute_link_probability, find_top_k_similar
+from utils.ml_utils import compute_link_probability, link_signals
 
-emb = np.load("node_embeddings.npy")                  # (25542, 64)
-f = pd.read_csv("fraudulent_wallets.csv")
-w = f.sort_values("fraud_score").iloc[0]              # most anomalous wallet
-print(w.wallet_address, round(w.fraud_score, 4))      # 0xfebb4a57...6dee86dad  -0.0785
-ids, cos = find_top_k_similar(emb[w.wallet_id], emb, k=5, exclude_id=w.wallet_id)
-# ids -> [23582 24414 21346 24474 25011], cosine ~1.0 (nearest within a 3,000-wallet sample)
+emb = np.load("node_embeddings.npy")
+decoder = dict(np.load("decoder.npz"))
+sender, receiver = pd.read_csv("edges.csv").iloc[0]
+
+print(compute_link_probability(emb[sender], emb[receiver], decoder))  # sender -> receiver
+print(link_signals(emb[sender], emb[receiver], decoder))              # what the score is made of
 ```
-
-A caveat measured on the same files: the dashboard's served link probability saturates. Over 2,000 real edges and 2,000 random wallet pairs, 68.6% of real edges and 62.2% of random pairs score above 0.99 (ROC-AUC 0.60, and the real edges are training edges, so even that is optimistic). Treat the dashboard's link probabilities as a ranking aid inside the demo, not a calibrated output.
 
 ## Quickstart ⚡
 
@@ -60,15 +55,16 @@ streamlit run app.py                                # dashboard at http://localh
 
 | I want to | Command |
 |---|---|
-| Run the tests (18) | `pip install -r requirements-dev.txt && python -m pytest -q` |
-| Reproduce the table above | `pip install torch scikit-learn pandas numpy && python train_lp.py && python train_lp.py --split temporal` (CPU, a few minutes) |
+| Run the tests | `pip install -r requirements-dev.txt && python -m pytest -q` |
+| Reproduce the results | `pip install torch scipy && python paper_experiments.py` (CPU, about 15 minutes) |
+| Retrain the dashboard model | `pip install torch scipy && python train_dashboard.py` (CPU, a minute or two) |
 | Run in Docker | `docker build -t chainintel . && docker run -p 8501:8501 chainintel` (written but not built or run by the author yet) |
 
 **What it is, in three bullets**
 
 - A two-layer GraphSAGE encoder turns each wallet in a transaction graph into a 64-dimensional embedding.
-- The embeddings answer two questions: *how plausible is a transfer between these two wallets?* (link prediction) and *which wallets look structurally unlike the rest?* (Isolation Forest, 507 of 25,542 wallets flagged in the shipped artifacts).
-- Training happens offline. The dashboard loads six saved files and never imports PyTorch, so it runs on a free CPU host.
+- The embeddings answer two questions: *how plausible is a transfer between these two wallets?* (link prediction) and *which wallets look structurally unlike the rest?* (Isolation Forest).
+- Training happens offline. The dashboard loads saved files and never imports PyTorch, so it runs on a free CPU host.
 
 ## Contents
 
@@ -124,43 +120,45 @@ The project began as a Colab notebook (`Link_Prediction.ipynb`). It trains Graph
 
 ## Product tour
 
-The sidebar has a light/dark theme toggle, dataset counters, connection status for Etherscan and the Web3 RPC, and a short model card. It navigates between nine screens, all in `app.py`.
+The app opens on a landing page with a live graph of real wallets, example pairs scored by the trained model, and a tour of the screens. **Home page** in the sidebar brings you back to it.
+
+The sidebar switches between nine screens and between light and dark mode, and shows the connection status. Results update as you change an input. Each screen ends with flip cards that explain its terms in plain words. Animations stop for visitors whose system asks for reduced motion.
 
 | # | Screen | What you can do |
 |---|---|---|
-| 1 | Overview | Headline metrics, connection status, a methodology expander |
-| 2 | Graph Analytics | Degree distributions, a power-law check, and a transaction explorer you can filter by numeric wallet ID |
-| 3 | Link Prediction | *Manual*: enter two addresses, get a probability and a decoder-signal breakdown. *Random*: 5–30 random pairs, exportable as CSV |
+| 1 | Overview | Headline counts, flagged wallets by level, the most unusual wallets, and links to every screen |
+| 2 | Graph Analytics | Degree distributions with hubs marked, and a transaction explorer you can filter by numeric wallet ID |
+| 3 | Link Prediction | *One pair*: pick an example or enter two addresses, swap the direction, and see what the score is made of. *Random pairs*: 5–30 pairs, exportable as CSV |
 | 4 | Anomaly Detection | Risk table filtered by tier and minimum score. Per-wallet investigation with tabs for risk, transactions, network and embedding (8×8 heatmap, top-5 similar wallets) |
-| 5 | Model Performance | Training-loss curve, ROC curve and an evaluation summary table |
+| 5 | Model Performance | Training-loss curve, ROC curve, comparison with other methods and an evaluation summary |
 | 6 | Architecture & ML | Animated pipeline diagram. Tabs for layers, forward-pass maths, decoder (with a live two-wallet breakdown), Isolation Forest, and config |
 | 7 | Embedding Space | PCA scatter of 1,000–6,000 sampled wallets, with an optional highlighted wallet and K-nearest-neighbour search |
-| 8 | Network Visualization | Directed subgraph around any wallet. Up to 100 edges, 1- or 2-hop, spring/kamada/circular/shell layouts. Also a "top suspicious networks" view |
+| 8 | Network Visualization | Directed subgraph around any wallet. Up to 100 edges, 1- or 2-hop, spring/kamada/circular/shell layouts. Also a side-by-side view of the most unusual wallets |
 | 9 | Live Blockchain Explorer | Balance, transactions, token transfers, decoded ERC-20 event logs (1,000–50,000 block look-back), a GNN cross-reference and contract details for any mainnet address |
 
 ## How it works
 
-1. **Ingest.** The notebook reads `ethereum_transactions.csv` (`from_address`, `to_address`, `value`, `block_timestamp`, `gas`, `gas_price`). It drops rows with a missing endpoint and drops self-transfers. The in-app methodology names the Google BigQuery Ethereum public dataset as the source. The extraction query is not in the repository.
-2. **Build the graph.** A `LabelEncoder` maps each address to an integer node ID. Each transfer becomes a directed edge `from_id → to_id`. Node features are two numbers per wallet: out-degree and in-degree.
-3. **Split.** `train_test_split_edges` holds out 15% of edges for validation and 15% for test. In the recorded run that gives 19,908 train, 2,502 validation and 2,502 test positive edges.
-4. **Train.** The GraphSAGE encoder is trained for 100 epochs to tell real training edges apart from an equal number of negative edges, resampled each epoch.
-5. **Embed.** The encoder runs once over the training edges and produces a 25,542 × 64 embedding matrix.
-6. **Score anomalies.** Isolation Forest (200 trees, contamination 0.02, `random_state=42`) is fit on the embeddings. Wallets labelled `-1` are written to `fraudulent_wallets.csv` with their raw `decision_function` score.
-7. **Export.** Six artifacts are saved: embeddings, label encoder, edge list, flagged wallets, loss history and ROC data. `save_dashboard_data.py` does the same for a notebook session.
-8. **Serve.** `app.py` loads the artifacts with `@st.cache_data`. It computes link probabilities on demand with `utils/ml_utils.compute_link_probability`. It rescales the flagged wallets' raw scores to a 0–100 risk score and assigns tiers: Critical ≥ 80, High ≥ 60, Medium ≥ 35, Low below that.
+1. **Ingest.** `ethereum_transactions.csv` holds sender, receiver, value, timestamp, gas and gas price from the Google BigQuery Ethereum public dataset. Rows with a missing endpoint and self-transfers are dropped. The extraction query is not in the repository.
+2. **Split.** Unique directed edges are split 70 / 15 / 15 into train, validation and test before anything else is computed.
+3. **Build features and graph.** Eight features per wallet and the message-passing graph come from training edges only. Features are log-scaled and standardised.
+4. **Train.** A two-layer GraphSAGE encoder and a directed decoder learn to tell real edges from random pairs. Each epoch supervises one fifth of the training edges, with inputs built from the other four fifths. The epoch with the best validation ROC-AUC is kept.
+5. **Export.** `train_dashboard.py` measures the model on the test edges, then computes the served embeddings over all edges and saves them with the decoder weights.
+6. **Score anomalies.** Isolation Forest (200 trees, contamination 0.02) runs on the embeddings. Wallets labelled `-1` go to `fraudulent_wallets.csv` with their raw score.
+7. **Serve.** `app.py` loads the files with `@st.cache_data`, computes link scores on demand and rescales flagged wallets to a 0–100 risk score: Critical ≥ 80, High ≥ 60, Medium ≥ 35, Low below that.
 
 ## Architecture
 
-The key structural decision is the **artifact boundary**. Everything above it needs PyTorch Geometric and ideally a GPU. Everything below it needs only NumPy, pandas, scikit-learn and Streamlit.
+The key structural decision is the **artifact boundary**. Everything above it needs PyTorch (a CPU is enough). Everything below it needs only NumPy, pandas, scikit-learn and Streamlit.
 
 ```mermaid
 flowchart LR
-    subgraph Offline["Offline training (Colab, PyTorch Geometric)"]
+    subgraph Offline["Offline training (train_dashboard.py, PyTorch)"]
         A[ethereum_transactions.csv] --> B[Clean + LabelEncoder]
-        B --> C[Directed graph<br/>x = in/out degree]
-        C --> D[Edge split 70/15/15]
-        D --> E[GraphSAGE encoder<br/>SAGEConv 2→64→64]
-        E --> F[Embeddings 25,542×64]
+        B --> D[Edge split 70/15/15]
+        D --> C[Directed graph<br/>8 wallet features]
+        C --> E[GraphSAGE encoder<br/>2 layers, 64-d]
+        E --> X[Directed decoder]
+        E --> F[Embeddings]
         F --> G[Isolation Forest<br/>200 trees, 2%]
     end
 
@@ -171,6 +169,8 @@ flowchart LR
         K[(fraudulent_wallets.csv)]
         L[(loss_history.npy)]
         M[(roc_data.npz)]
+        X2[(decoder.npz)]
+        X3[(dashboard_metrics.json<br/>paper_results.json)]
     end
 
     subgraph Serving["Serving (Streamlit, CPU only)"]
@@ -185,19 +185,21 @@ flowchart LR
     T[(Ethereum JSON-RPC)]
 
     F --> H
+    X --> X2
+    E --> X3
     B --> I
     B --> J
     G --> K
     E --> L
     E --> M
-    H & I & J & K & L & M --> N
+    H & I & J & K & L & M & X2 & X3 --> N
     N --> O & P & R
     N --> Q
     Q --> S
     Q --> T
 ```
 
-Static versions of the architecture and request-path diagrams are in [`docs/`](docs/):
+Static versions of the diagrams are in [`docs/`](docs/). They were drawn for the first version of the model, so the diagram above is the current one:
 
 ![System architecture](docs/architecture.png)
 
@@ -207,24 +209,29 @@ Static versions of the architecture and request-path diagrams are in [`docs/`](d
 
 | Component | File | Responsibility |
 |---|---|---|
-| Training notebook | `Link_Prediction.ipynb` | Graph construction, GraphSAGE training, Isolation Forest, artifact export |
-| Artifact exporter | `save_dashboard_data.py` | Writes the six artifacts from a live notebook session |
+| Training and export | `train_dashboard.py` | Trains the served model and writes every file the dashboard loads |
+| Experiments | `paper_experiments.py` | Baselines, ablation and controls over several seeds and both splits |
+| Original notebook | `Link_Prediction.ipynb` | First version of the model, kept for history |
+| Old exporter | `save_dashboard_data.py` | Exports the notebook model. Its files do not work with the current decoder |
 | Dashboard | `app.py` | Data loading, sidebar, nine screens |
-| ML helpers | `utils/ml_utils.py` | Multi-signal link probability, PCA projection, cosine top-k, risk normalisation and tiers, graph statistics |
+| ML helpers | `utils/ml_utils.py` | Directed link decoder, PCA projection, cosine top-k, risk normalisation and tiers, graph statistics |
 | Chain client | `utils/blockchain.py` | Etherscan v2 calls (balance, txs, token transfers, contract check, tx count). Web3 connection and ERC-20 `Transfer` log decoding. A lookup table of known DeFi protocol addresses |
 | Visualisation | `utils/viz.py` | Loss/ROC/fraud charts, PCA scatter, network subgraph, architecture diagram and animation, decoder signals, timelines, degree distributions |
-| Theme | `utils/theme.py` | Light/dark palettes and CSS injection |
+| Theme | `utils/theme.py` | Light/dark palettes, one colour-blind-checked risk scale, chart template and CSS |
+| Landing page and cards | `utils/ui/` | Landing page, page headers with animated scenes, flip cards |
 | Sample generator | `generate_sample_data.py` | Writes *random* placeholder artifacts (1,000 wallets, 5,000 transactions) for UI testing only |
 
 ### Data schema
 
 | File | Shape / columns | Notes |
 |---|---|---|
-| `ethereum_transactions.csv` | `from_address, to_address, value, block_timestamp, gas, gas_price` | Raw input. See [Limits](#limits) on how it relates to the committed artifacts |
-| `edges.csv` | `from_id, to_id` (29,023 rows) | Integer node IDs from the label encoder |
-| `node_embeddings.npy` | 25,542 × 64 float | Row *i* is the embedding of node ID *i* |
+| `ethereum_transactions.csv` | `from_address, to_address, value, block_timestamp, gas, gas_price` | Raw input for training |
+| `edges.csv` | `from_id, to_id`, one row per transaction | Integer node IDs from the label encoder |
+| `node_embeddings.npy` | wallets × 64 float | Row *i* is the embedding of node ID *i* |
+| `decoder.npz` | sender and receiver weights | Trained decoder, applied with NumPy in the app |
+| `dashboard_metrics.json`, `paper_results.json` | JSON | Metrics shown on the Model Performance screen |
 | `label_encoder.pkl` | scikit-learn `LabelEncoder` | Address ↔ node ID |
-| `fraudulent_wallets.csv` | `wallet_id, fraud_label, fraud_score, wallet_address` (507 rows) | `fraud_label = -1` for every row. `fraud_score` is Isolation Forest's `decision_function` (lower means more anomalous) |
+| `fraudulent_wallets.csv` | `wallet_id, fraud_label, fraud_score, wallet_address` | `fraud_label = -1` for every row. `fraud_score` is Isolation Forest's `decision_function` (lower means more anomalous) |
 | `loss_history.npy` | 100 floats | Per-epoch training loss |
 | `roc_data.npz` | `fpr`, `tpr`, `auc` | Test-split ROC data shown on the Model Performance screen |
 
@@ -232,77 +239,53 @@ Static versions of the architecture and request-path diagrams are in [`docs/`](d
 
 ## Models and why
 
-**Encoder: GraphSAGE** ([Hamilton et al., 2017](https://arxiv.org/abs/1706.02216)), as defined in the notebook:
+**Encoder: GraphSAGE** ([Hamilton et al., 2017](https://arxiv.org/abs/1706.02216)). It learns how to aggregate neighbours instead of storing one vector per node, which suits a graph that grows. After two layers each embedding summarises a wallet's two-hop neighbourhood.
 
-```python
-SAGEConv(2, 64) → ReLU → SAGEConv(64, 64)   # 64-d embedding per wallet
+**Decoder: learned and directed.**
+
+```
+match    = (W_s·h_u + b_s) · (W_r·h_v + b_r)
+score    = match + (w_s·h_u + c_s) + (w_r·h_v + c_r)
+P(u → v) = sigmoid(score)
 ```
 
-GraphSAGE learns an aggregation function over neighbours instead of a fixed embedding per node. That makes it the natural choice for a graph that will grow and be sampled. After two layers each embedding summarises a wallet's two-hop neighbourhood.
-
-**Training setup** (from the notebook):
+The dashboard uses exactly this decoder with the trained weights. Training used one random pair per real edge, so the probability is relative to random pairs, not to all possible transfers.
 
 | Setting | Value |
 |---|---|
-| Input features | 2 (out-degree, in-degree), unnormalised |
-| Hidden / output dim | 64 / 64 |
+| Input features | 8, log-scaled and standardised |
+| Hidden / output dim | 64 / 64, L2-normalised output |
 | Optimiser | Adam, lr 0.01 |
-| Loss | `binary_cross_entropy_with_logits` |
-| Negatives | `negative_sampling`, one per positive edge, resampled each epoch |
-| Epochs | 100, fixed (no early stopping) |
-| Split | 70 / 15 / 15 via `train_test_split_edges` |
-| Training decoder | Dot product `(z[u] * z[v]).sum()` |
+| Loss | Binary cross-entropy, one random negative per positive, resampled each epoch |
+| Epochs | 100, best validation epoch kept |
+| Cross-fitting | 5 folds |
 
-**Serving decoder.** The dashboard does not use the training decoder. It uses a weighted blend in `utils/ml_utils.py`:
+**Anomaly model: Isolation Forest.** It needs no labels, which matches the data. Contamination is fixed at 2%, so the number of flagged wallets is a parameter choice, not a finding.
 
-```
-combined = 0.5·dot(a,b) + 0.3·cos(a,b)·|dot| + 0.2·(1/(1+‖a−b‖))·|dot|
-p = sigmoid(clip(combined, −500, 500))
-```
+**Controls.** `paper_experiments.py` also trains gradient boosting on the same features without the graph, and scores every method on matched negatives. Read these next to the headline score.
 
-The intent is to reduce the dot product's bias toward high-magnitude (busy) wallets. The model was not optimised for this blend, so the served probabilities are a heuristic built on the embeddings, not calibrated model outputs.
-
-**Anomaly model: Isolation Forest** (scikit-learn; 200 estimators, contamination 0.02). It needs no labels, which matches the data: the repository has no ground-truth fraud labels. Because contamination is fixed at 2%, the number of flagged wallets (507 of 25,542) is a parameter choice, not a finding.
-
-**Recorded results.** These are the only metrics written as text in the repository, from the notebook's printed output:
-
-| Run | Metric | Value |
-|---|---|---|
-| Notebook, first training run | Test ROC-AUC (dot-product decoder) | 0.4646 |
-| Notebook, final training run (the one saved to `loss_history.npy`) | Training loss, epoch 1 → epoch 100 | 20,741.6 → 823.1 |
-
-The final run's printed loss swings between about 780 and 20,500 across epochs, so it does not decrease steadily. The ROC data behind the Model Performance screen is in `roc_data.npz`. Do not quote that AUC as a result. Node features are degrees computed over the **full** edge list, before the split, so held-out test edges leak into the features. Random negative pairs are mostly low-degree, so degree alone separates them from real edges. Recomputing features from training edges only is item A1 in the roadmap.
-
-**Leakage-free re-evaluation.** [`train_lp.py`](train_lp.py) splits the edges first, then builds node features and message-passing edges from the training edges only (same two-layer GraphSAGE, 64-d, Adam lr 0.01, 100 epochs, best validation epoch kept). Message passing uses 80% of the training edges and the loss is computed on the other 20%, so no edge is both aggregated over and scored. It runs on the committed `ethereum_transactions.csv` (37,116 addresses, 39,680 unique directed edges), not on the older graph behind the shipped artifacts, and writes [`metrics.json`](metrics.json) without touching the dashboard files. Run `python train_lp.py` (needs only `torch`, `numpy`, `pandas`, `scikit-learn`).
-
-| Model (test edges, random negatives) | ROC-AUC |
-|---|---|
-| GraphSAGE, train-only features, supervision-only edges | 0.775 |
-| Baseline: log-degree sum from train edges (no learning) | 0.855 |
-| Same two rows on a temporal split (`--split temporal`): GraphSAGE / baseline | 0.757 / 0.690 |
-
-Two things this shows. First, with leakage removed the GNN scores well above the notebook's 0.465, but a non-learned degree baseline still beats it (0.855), so the model is mostly recovering degree and the 2-feature input gives it little else to use. Second, validation AUC peaks in the first epochs and then collapses (to about 0.29 by epoch 100) even with supervision-only edges, so training for a fixed 100 epochs is harmful here and the best-validation checkpoint is what is reported. The cause is not established; candidates are the dot-product decoder rewarding embedding magnitude and the uniform random negatives being mostly low-degree. Richer node features, hard negatives and ranking metrics are the next steps (roadmap A2 onward). The shipped dashboard artifacts have not been regenerated from this run.
+**Earlier versions.** The original notebook computed degrees before splitting, which leaked test edges into the features. [`train_lp.py`](train_lp.py) was the first leakage-free check and is kept with its output, [`metrics.json`](metrics.json) and [`metrics_temporal.json`](metrics_temporal.json).
 
 ## Design decisions
 
 | Decision | Why | Trade-off |
 |---|---|---|
 | Train offline, serve from saved artifacts | The dashboard has no PyTorch dependency, starts fast and fits free CPU hosting | Embeddings are a snapshot. New wallets cannot be scored without retraining |
-| Commit the artifacts to git | `streamlit run app.py` works right after cloning, and the hosted app needs no build step | About 6.5 MB of binaries in the repo. `.gitignore` explicitly un-ignores only the three NumPy artifacts |
-| Degree-only node features | Forces the model to learn from structure | Throws away value, gas and timing. Causes the leakage described above. Large logits needed the ±500 clip |
+| Commit the artifacts to git | `streamlit run app.py` works right after cloning, and the hosted app needs no build step | Several MB of binaries in the repo |
+| Eight log-scaled wallet features | Heavy-tailed activity stays comparable between small wallets and hubs | Gas and exact timing are not used |
 | Unsupervised anomaly detection | No labelled fraud data is available | Flags "unusual", not "illicit". The flag rate is set by the contamination parameter |
-| Multi-signal serving decoder | Reduces magnitude bias of a raw dot product | Differs from the training objective, and its probabilities are uncalibrated |
-| Risk score min-max normalised over the flagged set only | Gives a readable 0–100 ranking among the 507 flagged wallets | Scores are relative to that set. Unflagged wallets show 0 / "Clean" in the explorer |
+| Same trained decoder in training and serving | The app shows what was evaluated | Adds a small weights file |
+| Risk score min-max normalised over the flagged set only | Gives a readable 0–100 ranking among the flagged wallets | Scores are relative to that set. Unflagged wallets show 0 / "Clean" in the explorer |
 | Sampled PCA (≤ 6,000) and sampled nearest neighbours (3,000, fixed seeds) | Keeps interactive screens responsive | Neighbour search is approximate: the true nearest wallet may not be in the sample |
 | Etherscan key and RPC URL read from environment variables, public RPC fallback | The explorer works without configuration and no secrets live in code | Anonymous and public endpoints are rate-limited |
 
 ## Feature matrix
 
-| Feature | Offline (notebook) | Dashboard | Needs network |
+| Feature | Offline (training) | Dashboard | Needs network |
 |---|:-:|:-:|:-:|
-| Graph construction and GraphSAGE training | Yes | No | Colab / PyG install |
+| Graph construction and GraphSAGE training | Yes | No | PyTorch install |
 | Isolation Forest fit | Yes | No | No |
-| Link probability for in-dataset addresses | Dot product | Multi-signal blend | No |
+| Link probability for in-dataset addresses | Directed decoder | Same directed decoder | No |
 | Risk table, tiers, investigation | No | Yes | No |
 | PCA explorer and nearest neighbours | No | Yes | No |
 | Network subgraph | No | Yes | No |
@@ -315,15 +298,14 @@ Two things this shows. First, with leakage removed the GNN scores well above the
 
 ## Limits
 
-- **The committed raw CSV does not reproduce the committed artifacts.** After the notebook's cleaning steps, `ethereum_transactions.csv` gives 49,845 edges and 37,116 addresses, with timestamps on 2023-08-15 and 2026-02-09. The artifacts and the notebook output show 29,023 edges and 25,542 nodes. The artifacts came from an earlier version of the input file, and that version is not in the repo.
-- **Feature leakage inflates link-prediction AUC.** See [Models and why](#models-and-why).
-- **The training and serving decoders differ.** Served probabilities do not come from the optimised objective and are not calibrated.
-- **Anomalous does not mean criminal.** Exchange hot wallets, contract deployers and other high-volume addresses are structurally unusual too. No fraud flag has been validated against labelled data or public tag lists.
-- **The edge split is random, not temporal.** The model answers "is this edge plausible", not "will this edge happen next".
-- **It is a snapshot.** Any address outside the 25,542 training wallets has no embedding. The Live Explorer shows chain data for it but cannot score it.
-- **Some app text overstates the model.** The in-app methodology mentions per-layer L2 normalisation, which the notebook does not apply. The ROC-AUC help text and the "Fraud Detection" page have been reworded to say link prediction and anomaly detection; the output files keep the older `fraudulent_wallets.csv` name.
-- **`generate_sample_data.py` creates random data.** Running it overwrites the real artifacts in the working directory with synthetic embeddings and edges.
-- **Dependencies have minimum versions only**, not exact pins. `FIXES.md` records one Streamlit API change (`use_container_width` → `width`) that already broke the app, hence `streamlit>=1.50`.
+- **Link scores are not forecasts.** They mostly reflect how active each wallet is. On matched negatives every method is close to guessing.
+- **Scores for known pairs are not a test.** The served embeddings use all transactions, so pairs already in the data are scored with knowledge of them. Test metrics come from held-out edges only.
+- **Two short time windows.** The data does not support claims about long-term behaviour, bursts or inactivity.
+- **Probabilities are relative to random pairs**, one per real edge. Real transfers are far rarer than that.
+- **Anomalous does not mean criminal.** Exchange hot wallets, contracts and other high-volume addresses are unusual too. No flag has been checked against labelled data or public tag lists.
+- **It is a snapshot.** An address outside the training wallets has no embedding. The Live Explorer shows chain data for it but cannot score it.
+- **`generate_sample_data.py` creates random data.** Running it overwrites the real artifacts in the working directory.
+- **Dependencies have minimum versions only**, not exact pins.
 
 ## Compared with rule-based screening
 
@@ -344,7 +326,7 @@ In practice the two complement each other. Rules handle known-bad addresses, and
 
 | Layer | Tools |
 |---|---|
-| Training | Python, PyTorch, PyTorch Geometric (`SAGEConv`, `negative_sampling`, `train_test_split_edges`), scikit-learn, Google Colab |
+| Training | Python, PyTorch, SciPy, scikit-learn (the original notebook also used PyTorch Geometric and Google Colab) |
 | Serving | Streamlit, NumPy, pandas, scikit-learn (PCA; the pickled `LabelEncoder`) |
 | Visualisation | Plotly, NetworkX |
 | Chain access | `requests` (Etherscan v2 API, chain ID 1), Web3.py (`eth_getLogs`) |
@@ -358,14 +340,20 @@ In practice the two complement each other. Rules handle known-bad addresses, and
 │   ├── ml_utils.py            # decoder, PCA, cosine top-k, risk scoring, graph stats
 │   ├── blockchain.py          # Etherscan v2 + Web3.py helpers, known-protocol table
 │   ├── viz.py                 # Plotly / NetworkX figures
-│   └── theme.py               # palettes + CSS injection
-├── Link_Prediction.ipynb      # training notebook (PyTorch Geometric)
-├── train_lp.py                # leakage-free evaluation (random / temporal split)
+│   ├── theme.py               # palettes, chart template, CSS
+│   └── ui/                    # landing page, animated headers, flip cards
+├── Link_Prediction.ipynb      # original training notebook
+├── train_dashboard.py         # trains the served model and exports the dashboard files
+├── paper_experiments.py       # baselines, ablation and controls
+├── paper_results.json, paper_results.md  # its output
+├── dashboard_metrics.json     # held-out metrics of the served model
+├── decoder.npz                # trained decoder weights
+├── train_lp.py                # first leakage-free check (random / temporal split)
 ├── metrics.json, metrics_temporal.json   # its reproducible output
 ├── tests/                     # pytest suite (utils + artifact consistency)
 ├── .github/workflows/ci.yml   # tests on every push / PR
 ├── Dockerfile                 # dashboard image (not yet built)
-├── save_dashboard_data.py     # exports the six artifacts from a notebook session
+├── save_dashboard_data.py     # exporter for the original notebook
 ├── generate_sample_data.py    # random placeholder artifacts (testing only)
 │
 ├── node_embeddings.npy        # ┐
@@ -383,7 +371,7 @@ In practice the two complement each other. Rules handle known-bad addresses, and
 │   ├── query-paths.png/.svg   # request-path diagram
 │   └── ROADMAP.md             # prioritised enhancement plan
 ├── attached_assets/           # image asset (not referenced by code)
-├── QUICKSTART.md              # Colab-to-dashboard walkthrough
+├── QUICKSTART.md              # walkthrough for the original notebook
 ├── FIXES.md                   # notes on past runtime errors and fixes
 ├── replit.md                  # notes from the Replit-hosted version
 ├── requirements.txt
@@ -407,7 +395,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The app opens at `http://localhost:8501`. All six artifacts are committed, so there is nothing to train first. If a required artifact is missing, the app stops and lists the missing files.
+The app opens at `http://localhost:8501`. All the files it needs are committed, so there is nothing to train first. If a required artifact is missing, the app stops and lists the missing files.
 
 ### Optional configuration
 
@@ -422,16 +410,16 @@ On Windows PowerShell, use `$env:ETHERSCAN_API_KEY = "your_key_here"`. `ETHERSCA
 
 ### Retraining
 
-Open `Link_Prediction.ipynb` in Colab and run it end to end, then run `save_dashboard_data.py` in the same session to write the six artifacts. Put them in the repository root and the dashboard picks them up with no code changes. [`QUICKSTART.md`](QUICKSTART.md) walks through the Colab export and download.
+Run `python train_dashboard.py`. It trains the model and overwrites the dashboard files in the repository root.
 
 ## Testing
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
-python -m pytest -q        # 18 tests
+python -m pytest -q
 ```
 
-`tests/test_ml_utils.py` covers risk tiers and score normalisation, link-probability bounds, symmetry and overflow safety, PCA determinism, nearest-neighbour exclusion and graph statistics. `tests/test_artifacts.py` checks that the committed artifacts agree with each other (embedding rows, encoder classes, edge IDs, flagged wallets). GitHub Actions runs the suite on Python 3.11 and 3.12 ([`ci.yml`](.github/workflows/ci.yml)). The Streamlit screens and the Etherscan/Web3 client are not covered by automated tests; [`FIXES.md`](FIXES.md) lists past runtime issues.
+The suite covers the decoder, risk scoring, PCA, nearest neighbours and graph statistics (`test_ml_utils.py`), agreement between the committed files (`test_artifacts.py`), the landing page and every dashboard screen in both colour modes without network access (`test_app_screens.py`), and leakage checks for the experiments (`test_paper_experiments.py`, skipped when PyTorch is missing). GitHub Actions runs it on Python 3.11 and 3.12 ([`ci.yml`](.github/workflows/ci.yml)). Live Etherscan and Web3 calls are not covered; [`FIXES.md`](FIXES.md) lists past runtime issues.
 
 ## Deploying
 
@@ -441,19 +429,16 @@ The live instance runs on **Streamlit Community Cloud** at https://blockchain-gn
 2. Optionally add `ETHERSCAN_API_KEY` and `WEB3_PROVIDER_URL` as root-level secrets in the app settings. Streamlit Community Cloud exposes root-level secrets as environment variables, which is how `utils/blockchain.py` reads them.
 3. The committed artifacts are served as-is. Retraining means committing new artifacts.
 
-Keep individual files under GitHub's 100 MB limit. The largest artifact today is `node_embeddings.npy`, at about 6.5 MB.
+Keep individual files under GitHub's 100 MB limit. The largest artifact today is `node_embeddings.npy`.
 
 ## Roadmap
 
 The full prioritised plan is in [docs/ROADMAP.md](docs/ROADMAP.md). The P0 items:
 
-- **Re-report metrics on the leakage-free split** (A1 done in `train_lp.py`; A2: regenerate the dashboard artifacts from it).
-- **Normalise node features** to stabilise training (A4).
-- **Reconcile the training and serving decoders** (A3).
-- **Done:** `app_fixed.py` removed, devcontainer points at `app.py`, dependency floors set. Left: untrack tooling leftovers (D2).
+- **Done:** leakage-free metrics (A1, A2), one decoder for training and serving (A3), normalised features (A4), `app_fixed.py` removed, devcontainer points at `app.py`, dependency floors set. Left: untrack tooling leftovers (D2).
 - **Rotate any previously exposed API keys** (E1, E2) and purge them from git history: a key-like string from an earlier README is still present in old commits even though the current tree is clean.
 
-After that: richer node features, a temporal split, a larger graph, ranking metrics (Hits@K, MRR), explanations for each flag, tests and CI.
+After that: a larger graph over a longer period, harder negatives in training, ranking metrics (Hits@K, MRR) and explanations for each flag.
 
 ## Acknowledgments
 

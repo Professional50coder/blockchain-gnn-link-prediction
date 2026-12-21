@@ -169,28 +169,32 @@ class Net(torch.nn.Module):
 
 
 def train_gnn(c, graphs, train, negs, val, test, epochs, seed):
-    """graphs = (full train graph, [(fold graph, supervised edges), ...])"""
+    """graphs = (full train graph, [(fold graph, supervised edges), ...])
+    Returns validation scores, test scores and model at the best validation epoch, plus the loss history."""
     torch.manual_seed(seed)
     full, folds = graphs
     net = Net(full.x.shape[1], c)
     opt = torch.optim.Adam(net.parameters(), lr=LR)
-    best = (-1, None, None)
+    best, state, losses = (-1, None, None), None, []
     y = np.r_[np.ones(len(val) // 2), np.zeros(len(val) // 2)]
     for ep in range(1, epochs + 1):
         g, pos = folds[ep % len(folds)] if c["crossfit"] else (full, train)
         q = np.r_[pos, negs(len(pos))]
         lab = torch.cat([torch.ones(len(pos)), torch.zeros(len(pos))])
         opt.zero_grad()
-        F.binary_cross_entropy_with_logits(net.score(net(g), q), lab).backward()
+        loss = F.binary_cross_entropy_with_logits(net.score(net(g), q), lab)
+        loss.backward()
         opt.step()
+        losses.append(loss.item())
         if ep % EVAL_EVERY == 0 or ep == epochs:
             with torch.no_grad():
                 z = net(full)
                 sv, st = net.score(z, val).numpy(), net.score(z, test).numpy()
             auc = roc_auc_score(y, sv)
             if auc > best[0]:
-                best = (auc, sv, st)
-    return best[1], best[2]
+                best, state = (auc, sv, st), {k: v.clone() for k, v in net.state_dict().items()}
+    net.load_state_dict(state)
+    return best[1], best[2], net, losses
 
 
 def node2vec_mlp(train, n, negs, val, test, seed, rng, dim=64, walks=5, length=10, window=3):
@@ -284,7 +288,7 @@ def run(job):
     res["node2vec_mlp"] = metrics(*node2vec_mlp(train, n, negs, val, test, seed, rng))
     res["feature_gbdt"] = metrics(*feature_gbdt(graphs["log"], negs, val, test, n, seed))
     for name, c in CONFIGS.items():
-        res[name] = metrics(*train_gnn(c, graphs[c["scale"]], train, negs, val, test, epochs, seed))
+        res[name] = metrics(*train_gnn(c, graphs[c["scale"]], train, negs, val, test, epochs, seed)[:2])
     print(f"done {mode} seed {seed}", flush=True)
     return mode, seed, res
 

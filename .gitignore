@@ -25,6 +25,7 @@ env/
 !node_embeddings.npy
 !loss_history.npy
 !roc_data.npz
+!decoder.npz
 
 # OS
 .DS_Store

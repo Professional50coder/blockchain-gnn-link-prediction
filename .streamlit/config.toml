@@ -2,11 +2,11 @@
 
 [theme]
 base = "dark"
-primaryColor = "#0A84FF"
-backgroundColor = "#07080F"
-secondaryBackgroundColor = "#111220"
-textColor = "#F5F5F7"
-font = "sans serif"
+primaryColor = "#2466D1"
+backgroundColor = "#0A1122"
+secondaryBackgroundColor = "#121C36"
+textColor = "#EEF3FC"
+font = "Hanken Grotesk:https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..750&display=swap, sans-serif"
 
 [runner]
 fastReruns = true

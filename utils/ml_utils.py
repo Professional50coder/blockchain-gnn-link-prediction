@@ -23,22 +23,25 @@ def risk_label(risk_score: float) -> str:
 
 
 def risk_color_hex(label: str) -> str:
-    return {"Critical": "#f85149", "High": "#ff7b72",
-            "Medium": "#e3b341", "Low": "#3fb950"}.get(label, "#8b949e")
+    from utils.theme import DARK
+    return DARK["risk"].get(label, "#8b949e")
 
 
-def compute_link_probability(emb_a: np.ndarray, emb_b: np.ndarray) -> float:
-    """Multi-signal link probability: weighted dot + cosine + L2."""
-    dot    = float(np.clip(np.dot(emb_a, emb_b), -500.0, 500.0))
-    norm_a = np.linalg.norm(emb_a) + 1e-9
-    norm_b = np.linalg.norm(emb_b) + 1e-9
-    cosine = float(np.dot(emb_a, emb_b) / (norm_a * norm_b))
-    l2_sim = 1.0 / (1.0 + float(np.linalg.norm(emb_a - emb_b)))
-    combined = np.clip(
-        0.5 * dot + 0.3 * cosine * abs(dot) + 0.2 * l2_sim * abs(dot),
-        -500.0, 500.0,
-    )
-    return float(1.0 / (1.0 + np.exp(-combined)))
+def link_signals(emb_a: np.ndarray, emb_b: np.ndarray, dec: dict) -> dict:
+    """The trained decoder's three contributions to the score of sender a -> receiver b."""
+    send = dec["send_w"] @ emb_a + dec["send_b"]
+    recv = dec["recv_w"] @ emb_b + dec["recv_b"]
+    return {
+        "Pair match":       float(send @ recv),
+        "Sender activity":  float(dec["sender_w"] @ emb_a + dec["sender_b"]),
+        "Receiver activity": float(dec["receiver_w"] @ emb_b + dec["receiver_b"]),
+    }
+
+
+def compute_link_probability(emb_a: np.ndarray, emb_b: np.ndarray, dec: dict) -> float:
+    """P(a -> b) from the trained directed decoder. Order matters: a is the sender, b the receiver."""
+    score = np.clip(sum(link_signals(emb_a, emb_b, dec).values()), -500.0, 500.0)
+    return float(1.0 / (1.0 + np.exp(-score)))
 
 
 def compute_pca_projection(
