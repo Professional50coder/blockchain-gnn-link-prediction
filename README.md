@@ -107,7 +107,7 @@ The project began as a Colab notebook (`Link_Prediction.ipynb`). It trains Graph
 | **Unsupervised anomaly scoring** (Isolation Forest on embeddings, normalised to a 0–100 risk score with four tiers) | No labelled fraud set is needed to build a review queue |
 | **Per-wallet investigation** (risk breakdown, transactions, flagged counterparties, embedding statistics, top-5 cosine neighbours) | Jumping between tools to understand why a wallet stands out |
 | **Embedding explorer** (2D/3D PCA, nearest-neighbour search) | Checking that the embeddings actually carry structure |
-| **Subgraph visualisation** (1- or 2-hop, four layouts) | Seeing a wallet's local neighbourhood instead of reading edge lists |
+| **Subgraph visualisation** (one or two steps out, live and draggable) | Seeing a wallet's local neighbourhood instead of reading edge lists |
 | **Live chain lookup** (Etherscan v2 REST + Web3.py `eth_getLogs` decoding of ERC-20 `Transfer` events) | Connecting a mainnet address to its score in the trained graph |
 | **CSV export** of predictions, the fraud table, investigations, transactions and event logs | Copying results out by hand |
 
@@ -133,7 +133,7 @@ The sidebar switches between nine screens and between light and dark mode, and s
 | 5 | Model Performance | Training-loss curve, ROC curve, comparison with other methods and an evaluation summary |
 | 6 | Architecture & ML | Animated pipeline diagram. Tabs for layers, forward-pass maths, decoder (with a live two-wallet breakdown), Isolation Forest, and config |
 | 7 | Embedding Space | PCA scatter of 1,000–6,000 sampled wallets, with an optional highlighted wallet and K-nearest-neighbour search |
-| 8 | Network Visualization | Directed subgraph around any wallet. Up to 100 edges, 1- or 2-hop, spring/kamada/circular/shell layouts. Also a side-by-side view of the most unusual wallets |
+| 8 | Network Visualization | Live directed graph around any wallet: drag wallets, hover for details, click one to move to it. Up to 100 links, one or two steps out. Also a side-by-side view of the most unusual wallets |
 | 9 | Live Blockchain Explorer | Balance, transactions, token transfers, decoded ERC-20 event logs (1,000–50,000 block look-back), a GNN cross-reference and contract details for any mainnet address |
 
 ## How it works

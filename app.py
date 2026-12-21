@@ -20,7 +20,7 @@ import plotly.express as px
 # ── Utils modules ─────────────────────────────────────────────────────────
 from utils.theme import LEVELS, get_palette, inject_css, landing_css
 from utils.ui import (
-    SCREEN, SCREENS, flash_cards, landing, landing_data, likelihood, link_meter, page_header, risk_banner,
+    SCREEN, SCREENS, flash_cards, landing, landing_data, likelihood, link_meter, network, network_data, page_header, risk_banner,
 )
 from utils.ml_utils import (
     normalise_fraud_score, risk_label,
@@ -35,7 +35,7 @@ from utils.blockchain import (
 )
 from utils.viz import (
     plot_loss_curve, plot_roc_curve, plot_fraud_distribution,
-    create_network_subgraph, plot_pca_embeddings,
+    plot_pca_embeddings, plot_method_comparison,
     plot_decoder_signals,
     plot_transaction_timeline, plot_event_log_chart,
     plot_degree_distributions, render_architecture_animation,
@@ -228,7 +228,7 @@ if "🏠 Overview" in section:
 
     left, right = st.columns([2, 3], gap="large")
     with left:
-        st.markdown("### Flagged wallets by level")
+        st.markdown("### Flagged by level")
         st.html('<div class="tiers">' + "".join(f'<i style="flex:{n};--c:{RISK[lv]}"></i>' for lv, n in tier_counts.items() if n) + "</div>"
                 + "".join(f'<div class="tier-row" style="--c:{RISK[lv]}"><i></i>{lv}<span>score {band}</span><b>{tier_counts[lv]:,}</b></div>'
                           for lv, band in zip(LEVELS, ["80 to 100", "60 to 79", "35 to 59", "0 to 34"])))
@@ -332,7 +332,7 @@ elif "📊 Graph Analytics" in section:
         st.metric("Median Out-Degree",  f"{stats['median_out_degree']:.0f}",
                   help="50th percentile of d⁺(v). Typically 1 — most wallets on Ethereum send exactly 1 transaction.")
     with c4:
-        st.markdown("#### Power-Law")
+        st.markdown("#### Power law")
         st.metric("Single-Tx Wallets",  f"{stats['single_tx_pct']:.1f}%",
                   help=f"{stats['single_tx_senders']:,} wallets sent exactly 1 transaction. "
                        "Characteristic of scale-free networks: P(k) ∝ k^(−γ) — Barabási–Albert model.")
@@ -383,7 +383,7 @@ elif "📊 Graph Analytics" in section:
                                         "In-Degree": st.column_config.NumberColumn("In-Degree", format="%d")})
 
     st.markdown("---")
-    st.markdown("### Transaction Explorer")
+    st.markdown("### Transaction explorer")
     col1, col2, col3 = st.columns([3, 1, 1])
     with col1: search_wallet = st.text_input("Filter by Wallet ID (numeric)", "")
     with col2: num_rows = st.selectbox("Rows", [10, 25, 50, 100], index=0)
@@ -666,7 +666,7 @@ elif "🚨 Anomaly Detection" in section:
     with t_risk:
         rc1, rc2 = st.columns(2)
         with rc1:
-            st.markdown("#### Risk Breakdown")
+            st.markdown("#### Risk breakdown")
             if is_flagged:
                 _rank = int((fraud_df["risk_score"] > rs).sum() + 1)
                 st.markdown(f"""<div style="margin:0.5rem 0 1rem;">
@@ -692,7 +692,7 @@ elif "🚨 Anomaly Detection" in section:
                             f'Isolation Forest path length E[h(x)] ≈ c(n) — indistinguishable from '
                             f'normal wallets in 64-dim embedding space.</p>', unsafe_allow_html=True)
         with rc2:
-            st.markdown("#### Behavioural Signals")
+            st.markdown("#### Behavioural signals")
             for icon, label, detail in [
                 (("🚩" if tx_ratio > 5 else "✅"), ("High send ratio" if tx_ratio > 5 else "Balanced send/receive"),
                  f"{tx_ratio:.1f}x outgoing" if tx_ratio > 5 else f"Ratio: {tx_ratio:.2f}"),
@@ -737,7 +737,7 @@ elif "🚨 Anomaly Detection" in section:
     with t_net:
         nc1, nc2 = st.columns([2, 1])
         with nc1:
-            st.markdown("#### Flagged Counterparties")
+            st.markdown("#### Flagged counterparties")
             if flagged_cp:
                 fp_rows = []
                 for fid in flagged_cp:
@@ -776,7 +776,7 @@ elif "🚨 Anomaly Detection" in section:
         emb = embeddings[wid]
         ec1, ec2 = st.columns(2)
         with ec1:
-            st.markdown("#### Embedding Statistics")
+            st.markdown("#### Embedding statistics")
             st.metric("Dimensions", len(emb),
                       help=f"h_{wid} ∈ ℝ^{len(emb)} — the GNN's learned representation of this wallet. "
                            "Each dimension encodes a different latent feature of transaction behaviour.")
@@ -790,7 +790,7 @@ elif "🚨 Anomaly Detection" in section:
             st.metric("Std Dev",    f"{float(np.std(emb)):.4f}",
                       help=f"σ = √((1/{len(emb)}) Σᵢ (hᵢ − μ)²) = {float(np.std(emb)):.4f}. "
                            "Spread of values across dimensions. Higher std = more varied feature activations.")
-            st.markdown("#### Top 5 Similar Wallets (cosine)")
+            st.markdown("#### Five most similar wallets")
             top_ids, sims = find_top_k_similar(emb, embeddings, k=6)
             sim_rows = []
             for sid, sim in zip(top_ids, sims):
@@ -807,7 +807,7 @@ elif "🚨 Anomaly Detection" in section:
                                             "Cosine Sim": st.column_config.NumberColumn("Cosine", format="%.4f")},
                              hide_index=True)
         with ec2:
-            st.markdown("#### Embedding Heatmap (8×8)")
+            st.markdown("#### Embedding heatmap")
             fig_emb = go.Figure(go.Heatmap(z=emb[:64].reshape(8, 8),
                                            colorscale=p["diverging"], zmid=0, showscale=True))
             fig_emb.update_layout(template=p["plotly"], height=300,
@@ -852,11 +852,11 @@ elif "📈 Model Performance" in section:
                help=f"Minimum Binary Cross-Entropy loss: L = −Σ[y·log(ŷ) + (1−y)·log(1−ŷ)]. "
                     f"Achieved at epoch {_best_idx+1} of {_n_epochs}. "
                     "The served checkpoint is chosen by validation ROC-AUC, not by this loss.")
-    hk3.metric("Final Loss",    f"{_final_loss:.4f}",
+    hk3.metric("Final Loss",    f"{_final_loss:.4f}", delta=f"epoch {_n_epochs}", delta_color="off", delta_arrow="off",
                help=f"BCE training loss at epoch {_n_epochs} (final epoch). "
                     "Slightly higher than best if model overfit in later epochs — "
                     "typical in link prediction with dynamic negative sampling.")
-    hk4.metric("Loss Reduction",f"{_reduction:.1f}%",
+    hk4.metric("Loss Reduction",f"{_reduction:.1f}%", delta="first to last", delta_color="off", delta_arrow="off",
                help=f"(L_initial − L_final) / L_initial × 100% = "
                     f"({_init_loss:.4f} − {_final_loss:.4f}) / {_init_loss:.4f} × 100. "
                     "Measures total training progress. Higher = better convergence.")
@@ -870,23 +870,19 @@ elif "📈 Model Performance" in section:
 
     col1, col2 = st.columns(2)
     with col1:
-        st.markdown("### Training Loss")
+        st.markdown("### Training loss")
         if loss_history is not None:
             chart(plot_loss_curve(loss_history, dark=st.session_state.dark_mode),
                             width='stretch')
             with st.expander("Loss Statistics", expanded=False):
-                lc1, lc2, lc3 = st.columns(3)
+                lc1, lc2 = st.columns(2)
                 lc1.metric("Initial Loss",   f"{_init_loss:.4f}")
                 lc2.metric("Best Loss",      f"{_best_loss:.4f}",
                            delta=f"epoch {_best_idx+1}", delta_color="off", delta_arrow="off")
+                lc3, lc6 = st.columns(2)
                 lc3.metric("Final Loss",     f"{_final_loss:.4f}")
-                lc4, lc5, lc6 = st.columns(3)
-                lc4.metric("Loss Reduction", f"{_reduction:.1f}%",
-                           help=f"{_init_loss:.4f} → {_final_loss:.4f}")
-                lc5.metric("Best Epoch",     f"{_best_idx+1} / {_n_epochs}",
-                           help="Epoch with the lowest training loss")
                 lc6.metric("Convergence",
-                           "Yes ✅" if _final_loss < _best_loss * 3 else "Partial ⚠️",
+                           "Yes" if _final_loss < _best_loss * 3 else "Partial",
                            help="Final loss within 3× of best — model did not diverge")
                 st.markdown(
                     f'<p style="font-size:0.79rem;color:{p["text_muted"]};margin-top:0.4rem;">'
@@ -899,22 +895,21 @@ elif "📈 Model Performance" in section:
             st.info("Loss history not available. Save `loss_history.npy` during training.")
 
     with col2:
-        st.markdown("### ROC Curve")
+        st.markdown("### ROC curve")
         if all(x is not None for x in [fpr, tpr, roc_auc_val]):
             chart(plot_roc_curve(fpr, tpr, roc_auc_val,
                                            dark=st.session_state.dark_mode),
                             width='stretch')
             with st.expander("ROC Statistics", expanded=False):
-                rc1, rc2, rc3 = st.columns(3)
+                rc1, rc2 = st.columns(2)
                 rc1.metric("AUC Score",   f"{roc_auc_val:.4f}",
                            help="1.0 = perfect; 0.5 = random baseline")
                 rc2.metric("ROC Points",  f"{len(fpr):,}",
                            help="Number of threshold points sampled for the curve")
-                rc3.metric("Classifier",  "GraphSAGE")
                 _auc_quality = ("Perfect separation" if roc_auc_val >= 0.99 else
                                 "Excellent" if roc_auc_val > 0.9 else
                                 "Good" if roc_auc_val > 0.7 else "Poor")
-                st.success(_auc_quality) if roc_auc_val > 0.7 else st.error(_auc_quality)
+                (st.success if roc_auc_val > 0.7 else st.error)(_auc_quality)
                 st.markdown(f"""<p style="font-size:0.79rem;color:{p['text_muted']};margin-top:0.4rem;">
 <b>How this is measured:</b> real transactions held out from training are ranked against an equal
 number of random wallet pairs. Features and message passing use training edges only. This is a
@@ -929,14 +924,16 @@ link-prediction score. There are no fraud labels in the data, so it says nothing
         "degree_baseline": "Degree baseline", "node2vec_mlp": "node2vec + MLP",
         "adamic_adar": "Adamic-Adar", "common_neighbors": "Common Neighbors",
     }
-    st.dataframe(pd.DataFrame([{
+    _table = pd.DataFrame([{
         "Method": name,
         "Random split":    PAPER["random"][key]["mean"][0],
         "Temporal split":  PAPER["temporal"][key]["mean"][0],
         "Matched pairs":   PAPER["random"][key]["mean"][3],
-    } for key, name in _names.items()]), width='stretch', hide_index=True,
-        column_config={c: st.column_config.NumberColumn(c, format="%.3f")
-                       for c in ("Random split", "Temporal split", "Matched pairs")})
+    } for key, name in _names.items()])
+    chart(plot_method_comparison(_table, dark=st.session_state.dark_mode))
+    with st.expander("See the numbers"):
+        st.dataframe(_table, width='stretch', hide_index=True, column_config={
+            c: st.column_config.NumberColumn(c, format="%.3f") for c in ("Random split", "Temporal split", "Matched pairs")})
     st.caption(
         f"Test ROC-AUC, mean of {PAPER['seeds']} seeds. 0.5 = guessing. GraphSAGE scores highest on both splits, slightly "
         "ahead of a model that uses the same features without the graph. Matched pairs is a harder test: fake pairs are "
@@ -944,7 +941,7 @@ link-prediction score. There are no fraud labels in the data, so it says nothing
         "how active and typical the two wallets are, not as a forecast of who will pay whom.")
 
     st.markdown("---")
-    st.markdown("### Evaluation Summary")
+    st.markdown("### Evaluation summary")
 
     _crit_count = len(fraud_df[fraud_df["risk_level"] == "Critical"]) if "risk_level" in fraud_df.columns else "—"
     _high_count = len(fraud_df[fraud_df["risk_level"] == "High"])     if "risk_level" in fraud_df.columns else "—"
@@ -998,7 +995,7 @@ elif "🏗️ Architecture & ML" in section:
         "Layers", "Mathematics", "Decoder Analysis", "Anomaly ML", "Config"])
 
     with tab_layers:
-        st.markdown("#### Layer-by-Layer Breakdown")
+        st.markdown("#### Layer by layer")
         layers_info = [
             ("Input Layer", p["primary"], "8 wallet features",
              "Transaction count, ETH sent, ETH received, average value, counterparties, active days, in-degree and out-degree. Each is log-scaled and standardised.",
@@ -1025,7 +1022,7 @@ elif "🏗️ Architecture & ML" in section:
             </div>""", unsafe_allow_html=True)
 
     with tab_math:
-        st.markdown("#### GraphSAGE Forward Pass")
+        st.markdown("#### The GraphSAGE forward pass")
         st.markdown(f'<p style="color:{p["text_muted"]};font-size:0.84rem;">For each node u at layer k, neighbourhood aggregation then linear projection. Hover the <span class="math-term" style="font-size:0.84rem;">terms<span class="math-popup"><div class="math-popup-title">Notation Guide</div><div class="math-popup-formula">h_u^(k) — embedding of node u at layer k<br>N(u)    — neighbours of u (direct tx counterparties)<br>W^(k)   — trainable weight matrix, layer k<br>σ       — ReLU activation function<br>‖·‖₂   — L2 (Euclidean) norm</div><div class="math-popup-desc">All vectors are 64-dimensional after layer 2. L2 normalisation of the final layer puts each vector on the unit hypersphere in ℝ⁶⁴.</div></span></span> for definitions.</p>', unsafe_allow_html=True)
 
         for label, formula, tooltip_title, tooltip_formula, tooltip_desc in [
@@ -1053,7 +1050,7 @@ elif "🏗️ Architecture & ML" in section:
 </div></div>""", unsafe_allow_html=True)
 
         st.markdown("---")
-        st.markdown("#### Learned Directed Decoder")
+        st.markdown("#### The directed decoder")
         st.markdown(f'<p style="color:{p["text_muted"]};font-size:0.84rem;">Three trained terms add up to the score. Hover each formula for the intuition.</p>', unsafe_allow_html=True)
 
         decoder_rows = [
@@ -1090,7 +1087,7 @@ elif "🏗️ Architecture & ML" in section:
 </div></div>""", unsafe_allow_html=True)
 
     with tab_decoder:
-        st.markdown("#### Live Decoder Signal Breakdown")
+        st.markdown("#### Try the decoder")
         st.markdown(f'<p style="color:{p["text_muted"]};font-size:0.84rem;">Select two wallets to see exactly how the decoder scores a transfer from wallet A to wallet B.</p>', unsafe_allow_html=True)
         dc1, dc2 = st.columns(2)
         with dc1:
@@ -1102,7 +1099,7 @@ elif "🏗️ Architecture & ML" in section:
         chart(plot_decoder_signals(emb_a, emb_b, DECODER, dark=st.session_state.dark_mode))
 
     with tab_fraud_ml:
-        st.markdown("#### Isolation Forest — How it Works")
+        st.markdown("#### How Isolation Forest works")
         st.markdown("""
 **What it does:** Identifies wallets whose GNN embedding is an *outlier* in the 64-dimensional 
 embedding space — i.e., wallets that behave differently from the majority.
@@ -1136,7 +1133,7 @@ This inverts the scale so higher risk_score = more anomalous.
     with tab_config:
         sc1, sc2 = st.columns(2)
         with sc1:
-            st.markdown("#### Model Config")
+            st.markdown("#### Model settings")
             st.code("""Model          : GraphSAGE
 Layers         : 2
 Hidden channels: 64
@@ -1152,7 +1149,7 @@ Decoder:
   Activity terms    : sender + receiver
   Output activation : Sigmoid""", language="text")
         with sc2:
-            st.markdown("#### Training Config")
+            st.markdown("#### Training settings")
             st.code("""Optimiser      : Adam
 Learning rate  : 0.01
 Loss function  : Binary Cross-Entropy
@@ -1205,7 +1202,7 @@ elif "🧬 Embedding Space" in section:
         st.markdown("---")
         vc1, vc2, vc3 = st.columns(3)
         with vc1:
-            st.markdown("#### Explained Variance")
+            st.markdown("#### Explained variance")
             labels = [f"PC{i+1}" for i in range(len(var_ratio))]
             fig_var = go.Figure(go.Bar(
                 x=labels, y=[v * 100 for v in var_ratio],
@@ -1222,7 +1219,7 @@ elif "🧬 Embedding Space" in section:
             chart(fig_var, width='stretch')
 
         with vc2:
-            st.markdown("#### Sampled Distribution")
+            st.markdown("#### Sampled wallets")
             sampled_ids_set = set(sampled_ids.tolist())
             sampled_fraud = fraud_df[fraud_df["wallet_id"].isin(sampled_ids_set)]
             dist = sampled_fraud["risk_level"].value_counts()
@@ -1241,7 +1238,7 @@ elif "🧬 Embedding Space" in section:
                     </div></div>""", unsafe_allow_html=True)
 
         with vc3:
-            st.markdown("#### Nearest Neighbours")
+            st.markdown("#### Nearest neighbours")
             nn_id = st.number_input("Query wallet ID", min_value=0,
                                     max_value=int(embeddings.shape[0]-1), value=0, key="nn_query",
                                     help="Wallet ID to query. The model finds wallets whose 64-dim embedding "
@@ -1282,36 +1279,15 @@ elif "🌐 Network Visualization" in section:
     vc3.button("Random wallet", width="stretch", key="viz_rand", on_click=random_wallet, args=("viz_wid",))
 
     with st.container(key="card-settings"):
-        gs1, gs2, gs3, gs4 = st.columns(4)
-        with gs1: max_conn  = st.slider("Max edges", 10, 100, 40, step=5,
-                                        help="Cap on |E| shown in subgraph. Higher = more context but slower. "
-                                             "Edges sampled by recency from the edge list.")
-        with gs2: depth     = st.selectbox("Hop depth", ["1-hop", "2-hop"], index=0,
-                                           help="1-hop: only direct counterparties N(v). "
-                                                "2-hop: also includes counterparties of counterparties — "
-                                                "reveals money-laundering layering patterns.")
-        with gs3: layout_algo = st.selectbox("Layout", ["spring","kamada","circular","shell"],
-                                              help="spring = force-directed (Fruchterman-Reingold) — "
-                                                   "nodes repel, edges attract. "
-                                                   "kamada = energy minimisation. "
-                                                   "circular/shell = fixed ring layouts.")
-        with gs4: show_lbl  = st.toggle("Show labels", value=True,
-                                         help="Display truncated wallet addresses on nodes. "
-                                              "Disable for dense graphs to reduce visual clutter.")
+        gs1, gs2, gs3 = st.columns(3)
+        max_conn = gs1.slider("Links to show", 10, 100, 40, step=5, help="The busiest links come first.")
+        depth = gs2.selectbox("How far to look", ["1 step", "2 steps"],
+                              help="Two steps also shows who the counterparties deal with.")
+        show_lbl = gs3.toggle("Show labels", value=True, help="The first characters of each address.")
 
     wid = int(st.session_state.viz_wid)
-    with st.spinner("Building graph…"):
-        if depth == "2-hop":
-            hop1 = edges[(edges["from_id"] == wid) | (edges["to_id"] == wid)]
-            hop1_nodes = set(hop1["from_id"].tolist() + hop1["to_id"].tolist())
-            g_edges = pd.concat([hop1, edges[
-                edges["from_id"].isin(hop1_nodes) | edges["to_id"].isin(hop1_nodes)]]).drop_duplicates()
-        else:
-            g_edges = edges[(edges["from_id"] == wid) | (edges["to_id"] == wid)]
-        fig = create_network_subgraph(g_edges, wid, le, fraud_df,
-                                      max_connections=max_conn, layout=layout_algo,
-                                      show_labels=show_lbl, dark=st.session_state.dark_mode)
-    if not fig:
+    net = network_data(edges, wid, le.classes_, fraud_df, max_conn, int(depth[0]))
+    if not net:
         st.warning(f"No transactions found for wallet ID {wid}.")
     else:
         try:    centre_addr = le.inverse_transform([wid])[0]
@@ -1325,25 +1301,26 @@ elif "🌐 Network Visualization" in section:
             risk_banner(rl_c, f"Score {rs_c:.1f} of 100", RISK[rl_c])
         else:
             risk_banner("Clean", "Not flagged. This wallet looks like most others.", RISK["Clean"])
-        chart(fig, width='stretch')
+        network(net, st.session_state.dark_mode, "net", show_lbl, on_pick=lambda w: set_state(viz_wid=w))
+        st.caption("Drag a wallet to move it. Click one to make it the centre.")
         out_t = edges[edges["from_id"] == wid]
         in_t  = edges[edges["to_id"]   == wid]
         all_c = set(out_t["to_id"].tolist()) | set(in_t["from_id"].tolist())
         fl_c  = all_c & FRAUD_IDS
         km1, km2, km3, km4, km5, km6 = st.columns(6)
-        km1.metric("Outgoing Txs",  f"{len(out_t):,}",
+        km1.metric("Sent",  f"{len(out_t):,}",
                    help=f"Out-degree d⁺(v) = |{{(v,u) ∈ E}}| for wallet {wid}. "
                         "Transactions sent from this wallet.")
-        km2.metric("Incoming Txs",  f"{len(in_t):,}",
+        km2.metric("Received",  f"{len(in_t):,}",
                    help=f"In-degree d⁻(v) = |{{(u,v) ∈ E}}| for wallet {wid}. "
                         "Transactions received by this wallet.")
         km3.metric("Total",         f"{len(out_t)+len(in_t):,}",
                    help=f"Total degree d(v) = d⁺(v) + d⁻(v) = {len(out_t)+len(in_t):,}. "
                         "Sum of all transaction interactions.")
-        km4.metric("Counterparties",f"{len(all_c):,}",
+        km4.metric("Partners", f"{len(all_c):,}",
                    help="Unique wallets this wallet has sent to or received from — "
                         "the 1-hop neighbourhood N(v).")
-        km5.metric("Flagged CPs",   f"{len(fl_c):,}",
+        km5.metric("Flagged",   f"{len(fl_c):,}",
                    help=f"{len(fl_c):,} of {len(all_c):,} counterparties were flagged by "
                         "Isolation Forest as anomalous. High value = high-risk network neighbourhood.")
         km6.metric("Exposure",f"{round(len(fl_c)/max(len(all_c),1)*100,1)}%",
@@ -1353,24 +1330,16 @@ elif "🌐 Network Visualization" in section:
 
     st.markdown("---")
     st.markdown("### Compare the most unusual wallets")
-    sp1, sp2, sp3 = st.columns([2, 1, 1])
-    with sp1: top_n = st.selectbox("Show top N", [3, 5, 10], index=1)
-    with sp2: susp_conn = st.slider("Max edges/graph", 10, 40, 15, key="sc")
-    with sp3: susp_layout = st.selectbox("Layout", ["spring","kamada","circular"], key="sl")
-
-    if st.button("Draw their networks", width='stretch'):
-        for _, row in fraud_df.sort_values("risk_score", ascending=False).head(top_n).iterrows():
-            fw = int(row["wallet_id"])
-            try:    lbl = f"{le.inverse_transform([fw])[0][:20]}… — {row['risk_level']} ({row['risk_score']:.1f}/100)"
-            except Exception: lbl = f"Wallet {fw} — {row['risk_level']} ({row['risk_score']:.1f}/100)"
-            risk_banner(row["risk_level"], lbl, RISK[row["risk_level"]])
-            sub_fig = create_network_subgraph(
-                edges, fw, le, fraud_df, max_connections=susp_conn,
-                layout=susp_layout, show_labels=False, dark=st.session_state.dark_mode)
-            if sub_fig:
-                chart(sub_fig, width='stretch')
-            else:
-                st.info(f"No edges for wallet {fw}.")
+    sp1, sp2 = st.columns(2)
+    top_n = sp1.selectbox("Wallets to compare", [2, 4, 6], index=1)
+    susp_conn = sp2.slider("Links in each", 10, 40, 20, key="sc")
+    top = fraud_df.sort_values("risk_score", ascending=False).head(top_n)
+    for n, (col, row) in enumerate(zip(st.columns(2) * (top_n // 2), top.itertuples())):
+        with col:
+            risk_banner(row.risk_level, f"{le.classes_[row.wallet_id][:12]}…, score {row.risk_score:.0f}", RISK[row.risk_level])
+            small = network_data(edges, int(row.wallet_id), le.classes_, fraud_df, susp_conn)
+            if small:
+                network(small, st.session_state.dark_mode, f"net_{n}", False, 320, on_pick=lambda w: set_state(viz_wid=w))
 
 
 # ═══════════════════════════════════════════════
@@ -1456,7 +1425,7 @@ elif "🔌 Live Blockchain Explorer" in section:
                           help="Transaction count (nonce) from eth_getTransactionCount. "
                                "For EOAs: number of transactions sent FROM this address. "
                                "For contracts: number of contract creations triggered.")
-                m3.metric("Address Type",    "Contract 📄" if is_contract else "EOA 👤",
+                m3.metric("Address Type",    "Contract" if is_contract else "Personal",
                           help="EOA (Externally Owned Account) = controlled by a private key. "
                                "Contract = EVM bytecode deployed at this address. "
                                "Determined by eth_getCode — if non-empty bytecode exists = contract.")
@@ -1480,7 +1449,7 @@ elif "🔌 Live Blockchain Explorer" in section:
                     "Event Logs (Web3)", "GNN Cross-Reference", "Contract Info"])
 
                 with tab_tx:
-                    st.markdown(f"#### Recent Transactions ({len(tx_df):,})")
+                    st.markdown(f"#### Recent transactions ({len(tx_df):,})")
                     if not tx_df.empty:
                         # Timeline chart
                         chart(plot_transaction_timeline(tx_df, dark=st.session_state.dark_mode),
@@ -1500,7 +1469,7 @@ elif "🔌 Live Blockchain Explorer" in section:
                         st.info("No recent transactions found.")
 
                 with tab_tok:
-                    st.markdown(f"#### ERC-20 Token Transfers ({len(token_df):,})")
+                    st.markdown(f"#### Token transfers ({len(token_df):,})")
                     if not token_df.empty:
                         tc1, tc2 = st.columns([2, 1])
                         with tc1:
@@ -1525,7 +1494,7 @@ elif "🔌 Live Blockchain Explorer" in section:
                         st.info("No ERC-20 token transfers found.")
 
                 with tab_events:
-                    st.markdown("#### ERC-20 Transfer Event Logs  —  decoded via Web3.py")
+                    st.markdown("#### Token transfer event logs")
                     st.markdown(f'<p style="color:{p["text_muted"]};font-size:0.83rem;">Fetches raw on-chain <code>Transfer(address,address,uint256)</code> event logs using <b>eth_getLogs</b> RPC call. Shows all token movements in and out of this address over the last ~8,000 blocks (≈ 1 day).</p>', unsafe_allow_html=True)
 
                     eb_col1, eb_col2 = st.columns([3, 1])
@@ -1611,7 +1580,7 @@ Web3.py's `eth_getLogs` lets us filter by topic and address, then we manually de
                                     unsafe_allow_html=True)
 
                 with tab_gnn:
-                    st.markdown("#### GNN Model Cross-Reference")
+                    st.markdown("#### What the model knows about it")
                     matching = [a for a in WALLET_SET if a.lower() == addr_lower]
                     if matching:
                         wid_found = int(le.transform([matching[0]])[0])
@@ -1682,7 +1651,7 @@ Web3.py's `eth_getLogs` lets us filter by topic and address, then we manually de
                         st.info(f"Address not in the GNN training dataset (trained on a historical snapshot of {embeddings.shape[0]:,} wallets). Live blockchain data still shown in other tabs.")
 
                 with tab_contract:
-                    st.markdown("#### Address Details")
+                    st.markdown("#### Address details")
                     if is_contract:
                         st.markdown(f'<span class="contract-badge">Smart Contract{(" — "+contract_name) if contract_name else ""}</span>', unsafe_allow_html=True)
                         st.markdown("")

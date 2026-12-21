@@ -1,0 +1,12 @@
+*{box-sizing:border-box}
+.net{position:relative;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font:400 15px/1.45 "Hanken Grotesk","Segoe UI",sans-serif;overflow:hidden}
+canvas{display:block;width:100%;touch-action:pan-y;cursor:grab}
+canvas.on{cursor:pointer}
+canvas.drag{cursor:grabbing}
+ul{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0;padding:16px 20px 0;list-style:none;color:var(--soft)}
+li{display:flex;align-items:center;gap:8px}
+li i{width:12px;height:12px;border-radius:50%;background:var(--c)}
+li i.way{width:22px;height:3px;border-radius:3px}
+.tip{position:absolute;left:0;top:0;max-width:290px;padding:12px 14px;border-radius:12px;background:var(--ink);color:var(--card);pointer-events:none;opacity:0;transition:opacity .15s}
+.tip b{display:block;font:500 13px/1.45 "JetBrains Mono",Consolas,monospace;overflow-wrap:anywhere;margin-bottom:4px}
+p{margin:0;padding:0 20px 16px;color:var(--soft)}

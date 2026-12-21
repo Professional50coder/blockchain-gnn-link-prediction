@@ -9,6 +9,7 @@ import plotly.io as pio
 import streamlit as st
 
 FONT = "'Hanken Grotesk','Segoe UI',system-ui,sans-serif"
+SHOW = "'Archivo','Hanken Grotesk','Segoe UI',sans-serif"  # display face: headings and figures
 LEVELS = ["Critical", "High", "Medium", "Low", "Clean"]
 
 DARK = {
@@ -39,10 +40,11 @@ LIGHT = {
 }
 
 for _p in (DARK, LIGHT):
-    _axis = dict(gridcolor=_p["border"], linecolor=_p["border2"], zerolinecolor=_p["border2"], automargin=True)
+    _axis = dict(gridcolor=_p["border"], linecolor=_p["border2"], zerolinecolor=_p["border2"], automargin=True, title=dict(standoff=10, font=dict(size=14)))
     pio.templates[_p["plotly"]] = go.layout.Template(layout=dict(
         colorway=[_p["primary"], _p["yellow"], _p["teal"], _p["pink"], _p["accent"]],
-        font=dict(family="Hanken Grotesk, Segoe UI, sans-serif", color=_p["text_muted"], size=13),
+        font=dict(family="Hanken Grotesk, Segoe UI, sans-serif", color=_p["text_muted"], size=14),
+        title=dict(font=dict(family="Archivo, Hanken Grotesk, sans-serif", size=20, color=_p["text"], weight=700)), hoverdistance=40,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", xaxis=_axis, yaxis=_axis,
         colorscale=dict(diverging=_p["diverging"]),
         hoverlabel=dict(bgcolor=_p["card2"], bordercolor=_p["border2"], font=dict(color=_p["text"], family="Hanken Grotesk, Segoe UI, sans-serif"), align="left"),
@@ -73,8 +75,8 @@ def inject_css(dark: bool) -> None:
     .stApp p,.stApp li,.stApp label{{color:{p['text_muted']};}}
     .stApp h1,.stApp h2,.stApp h3,.stApp h4{{color:{p['text']};}}
     [data-testid="stMetricValue"]{{color:{p['text']}!important;font-weight:700!important;}}
-    [data-testid="stMetricLabel"]{{color:{p['text_muted']}!important;font-size:0.78rem!important;}}
-    [data-testid="stMetricDelta"]{{font-size:0.75rem!important;}}
+    [data-testid="stMetricLabel"]{{color:{p['text_muted']}!important;font-size:0.86rem!important;}}
+    [data-testid="stMetricDelta"]{{font-size:0.86rem!important;}}
     .stApp .stTextInput input{{
         background:rgba(255,255,255,0.06)!important;color:{p['text']}!important;
         border:1px solid {p['border2']}!important;border-radius:10px!important;
@@ -122,7 +124,7 @@ def inject_css(dark: bool) -> None:
     .stApp p,.stApp li{{color:{p['text_muted']};}}
     .stApp h1,.stApp h2,.stApp h3,.stApp h4{{color:{p['text']};}}
     [data-testid="stMetricValue"]{{color:{p['text']}!important;font-weight:700!important;}}
-    [data-testid="stMetricLabel"]{{color:{p['text_muted']}!important;font-size:0.78rem!important;}}
+    [data-testid="stMetricLabel"]{{color:{p['text_muted']}!important;font-size:0.86rem!important;}}
     .stApp .stTextInput input{{
         background:#fff!important;color:{p['text']}!important;
         border:1.5px solid {p['border2']}!important;border-radius:10px!important;
@@ -151,7 +153,7 @@ def inject_css(dark: bool) -> None:
 
     css = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..750&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..750&family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:antialiased;}}
 #MainMenu,footer,[data-testid="stToolbar"]{{visibility:hidden;}}
@@ -165,8 +167,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     display:inline-block;
     background:{p['button']};
     color:#fff;border-radius:999px;padding:3px 12px;
-    font-size:0.62rem;font-weight:800;letter-spacing:1.5px;
-    text-transform:uppercase;vertical-align:middle;
+    font-size:0.86rem;font-weight:800;vertical-align:middle;
     box-shadow:{'0 2px 12px rgba(10,132,255,0.35)' if dark else '0 2px 12px rgba(0,122,255,0.30)'};
 }}
 
@@ -182,10 +183,10 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     text-align:center;color:{p['text_muted']};font-size:0.88rem;font-weight:400;
     margin-bottom:1.8rem;letter-spacing:0.1px;}}
 .section-label{{
-    font-size:0.68rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+    font-size:0.86rem;font-weight:800;
     color:{p['text_subtle']};margin-bottom:0.6rem;}}
 .page-eyebrow{{
-    font-size:0.7rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+    font-size:0.86rem;font-weight:700;
     color:{p['primary']};margin-bottom:0.3rem;}}
 
 /* ══════════════════════════════════════════
@@ -209,7 +210,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
 .hero-stat-num{{
     font-size:1.8rem;font-weight:900;letter-spacing:-1px;color:{p['text']};
     font-variant-numeric:tabular-nums;}}
-.hero-stat-label{{font-size:0.72rem;color:{p['text_muted']};font-weight:500;letter-spacing:0.3px;text-transform:uppercase;margin-top:1px;}}
+.hero-stat-label{{font-size:0.86rem;color:{p['text_muted']};font-weight:500;margin-top:1px;}}
 
 /* ══════════════════════════════════════════
    METRIC / KPI CARDS
@@ -262,7 +263,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     display:flex;align-items:center;justify-content:center;
     font-size:1.3rem;margin-bottom:0.7rem;}}
 .value-title{{font-size:0.92rem;font-weight:700;color:{p['text']};margin-bottom:0.3rem;}}
-.value-desc{{font-size:0.78rem;color:{p['text_muted']};line-height:1.55;}}
+.value-desc{{font-size:0.86rem;color:{p['text_muted']};line-height:1.55;}}
 
 /* ══════════════════════════════════════════
    INTEGRATION / TECH BADGES
@@ -271,7 +272,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     display:inline-flex;align-items:center;gap:5px;
     background:{'rgba(255,255,255,0.06)' if dark else p['card']};
     border:1px solid {p['border2']};border-radius:10px;
-    padding:5px 12px;font-size:0.76rem;font-weight:600;color:{p['text_muted']};
+    padding:5px 12px;font-size:0.86rem;font-weight:600;color:{p['text_muted']};
     margin:3px;transition:all 0.15s;}}
 .integration-badge:hover{{
     border-color:{p['primary']};color:{p['primary']};
@@ -281,13 +282,13 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     display:inline-block;
     background:{'rgba(10,132,255,0.10)' if dark else 'rgba(0,122,255,0.08)'};
     color:{p['primary']};border-radius:999px;
-    padding:3px 11px;font-size:0.72rem;font-family:'JetBrains Mono',monospace;font-weight:500;
+    padding:3px 11px;font-size:0.86rem;font-family:'JetBrains Mono',monospace;font-weight:500;
     margin:2px;border:1px solid {'rgba(10,132,255,0.20)' if dark else 'rgba(0,122,255,0.18)'};}}
 .event-tag{{
     display:inline-block;
     background:{'rgba(48,209,88,0.08)' if dark else 'rgba(52,199,89,0.08)'};
     color:{p['success']};border-radius:999px;
-    padding:3px 11px;font-size:0.72rem;font-family:'JetBrains Mono',monospace;font-weight:500;
+    padding:3px 11px;font-size:0.86rem;font-family:'JetBrains Mono',monospace;font-weight:500;
     margin:2px;border:1px solid {'rgba(48,209,88,0.20)' if dark else 'rgba(52,199,89,0.20)'};}}
 
 /* ══════════════════════════════════════════
@@ -298,26 +299,26 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     border:1px solid {'rgba(94,92,230,0.28)' if dark else 'rgba(88,86,214,0.22)'};
     border-radius:8px;padding:0.3rem 0.9rem;
     color:{'#A0A0FF' if dark else p['accent']};
-    font-size:0.76rem;font-weight:600;display:inline-block;margin:2px 0;}}
+    font-size:0.86rem;font-weight:600;display:inline-block;margin:2px 0;}}
 .eoa-badge{{
     background:{'rgba(48,209,88,0.08)' if dark else 'rgba(52,199,89,0.07)'};
     border:1px solid {'rgba(48,209,88,0.25)' if dark else 'rgba(52,199,89,0.22)'};
     border-radius:8px;padding:0.3rem 0.9rem;
     color:{p['success']};
-    font-size:0.76rem;font-weight:600;display:inline-block;margin:2px 0;}}
+    font-size:0.86rem;font-weight:600;display:inline-block;margin:2px 0;}}
 .wallet-address-full{{
-    font-family:'JetBrains Mono',monospace;font-size:0.79rem;
+    font-family:'JetBrains Mono',monospace;font-size:0.86rem;
     background:{'rgba(255,255,255,0.04)' if dark else 'rgba(0,122,255,0.04)'};
     border:1px solid {p['border2']};border-radius:10px;
     padding:0.5rem 0.9rem;color:{p['primary']};
     word-break:break-all;letter-spacing:0.2px;display:block;margin:4px 0;}}
-.valid-address{{color:{p['success']};font-size:0.79rem;font-weight:600;}}
-.invalid-address{{color:{p['danger']};font-size:0.79rem;font-weight:600;}}
+.valid-address{{color:{p['success']};font-size:0.86rem;font-weight:600;}}
+.invalid-address{{color:{p['danger']};font-size:0.86rem;font-weight:600;}}
 .history-pill{{
     display:inline-block;
     background:{'rgba(255,255,255,0.06)' if dark else 'rgba(0,0,0,0.04)'};
     color:{p['text_muted']};border-radius:999px;
-    padding:3px 11px;font-size:0.70rem;font-family:'JetBrains Mono',monospace;
+    padding:3px 11px;font-size:0.86rem;font-family:'JetBrains Mono',monospace;
     margin:2px;border:1px solid {p['border2']};}}
 
 /* ══════════════════════════════════════════
@@ -350,7 +351,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     transition:border-color 0.15s;}}
 .layer-card:hover{{border-color:{'rgba(10,132,255,0.30)' if dark else 'rgba(0,122,255,0.22)'};}}
 .layer-title{{font-weight:700;font-size:0.88rem;margin-bottom:0.2rem;}}
-.layer-detail{{font-size:0.77rem;color:{p['text_muted']};line-height:1.55;}}
+.layer-detail{{font-size:0.86rem;color:{p['text_muted']};line-height:1.55;}}
 
 /* ══════════════════════════════════════════
    STATUS INDICATORS
@@ -390,7 +391,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
 }}
 .sidebar-tagline{{
-    font-size:0.62rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+    font-size:0.86rem;font-weight:700;
     color:{p['text_subtle']};margin-top:2px;
 }}
 
@@ -401,7 +402,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     display:flex;align-items:center;gap:6px;
     background:{'rgba(255,255,255,0.05)' if dark else 'rgba(0,0,0,0.04)'};
     border:1px solid {p['border']};border-radius:999px;
-    padding:5px 12px;font-size:0.73rem;font-weight:600;color:{p['text_muted']};
+    padding:5px 12px;font-size:0.86rem;font-weight:600;color:{p['text_muted']};
     margin:3px 0;}}
 .conn-pill.connected{{
     border-color:{'rgba(48,209,88,0.30)' if dark else 'rgba(52,199,89,0.28)'};
@@ -416,7 +417,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
    MISC
 ══════════════════════════════════════════ */
 .footer-text{{
-    text-align:center;color:{p['text_subtle']};font-size:0.74rem;
+    text-align:center;color:{p['text_subtle']};font-size:0.86rem;
     padding:2rem 0 1rem;letter-spacing:0.3px;}}
 .footer-text strong{{color:{p['text_muted']};}}
 .stDataFrame td{{white-space:pre-wrap!important;word-break:break-all!important;}}
@@ -489,13 +490,13 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
 .math-term:hover .math-popup{{visibility:visible;opacity:1;transform:translateX(-50%) scale(1);}}
 .math-popup-title{{font-size:0.86rem;font-weight:700;color:{p['text']};margin-bottom:6px;letter-spacing:-0.1px;}}
 .math-popup-formula{{
-    font-family:'JetBrains Mono',monospace;font-size:0.78rem;
+    font-family:'JetBrains Mono',monospace;font-size:0.86rem;
     background:{'rgba(0,0,0,0.32)' if dark else 'rgba(0,122,255,0.05)'};
     border-left:3px solid {p['accent']};border-radius:0 8px 8px 0;
     padding:7px 11px;color:{'#9D9BFF' if dark else p['accent']};
     margin:6px 0;line-height:1.5;}}
-.math-popup-desc{{font-size:0.76rem;color:{p['text_muted']};line-height:1.5;margin-top:4px;}}
-.math-popup-where{{font-size:0.72rem;color:{p['text_subtle']};margin-top:5px;line-height:1.45;}}
+.math-popup-desc{{font-size:0.86rem;color:{p['text_muted']};line-height:1.5;margin-top:4px;}}
+.math-popup-where{{font-size:0.86rem;color:{p['text_subtle']};margin-top:5px;line-height:1.45;}}
 
 /* ══════════════════════════════════════════
    ANIMATED KPI CARD
@@ -515,9 +516,9 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     transform:translateY(-5px);
     border-color:{'rgba(10,132,255,0.45)' if dark else 'rgba(0,122,255,0.32)'};
     box-shadow:{'0 14px 44px rgba(0,0,0,0.55),0 0 0 1px rgba(10,132,255,0.20)' if dark else '0 14px 40px rgba(0,122,255,0.16)'};}}
-.kpi-label{{font-size:0.70rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:{p['text_muted']};margin-bottom:4px;}}
+.kpi-label{{font-size:0.86rem;font-weight:700;color:{p['text_muted']};margin-bottom:4px;}}
 .kpi-value{{font-size:2rem;font-weight:900;letter-spacing:-1px;color:{p['text']};font-variant-numeric:tabular-nums;animation:countUp 0.5s ease;}}
-.kpi-delta{{font-size:0.76rem;color:{p['text_muted']};margin-top:3px;}}
+.kpi-delta{{font-size:0.86rem;color:{p['text_muted']};margin-top:3px;}}
 
 /* ══════════════════════════════════════════
    FORMULA CARD (hover to expand context)
@@ -534,7 +535,7 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
     box-shadow:{'0 4px 16px rgba(0,0,0,0.25)' if dark else '0 4px 12px rgba(0,122,255,0.08)'};}}
 .formula-card-title{{font-size:0.80rem;font-weight:700;color:{p['primary']};margin-bottom:5px;}}
 .formula-card-eq{{font-family:'JetBrains Mono',monospace;font-size:0.80rem;color:{'#9D9BFF' if dark else p['accent']};line-height:1.55;}}
-.formula-card-desc{{font-size:0.73rem;color:{p['text_muted']};margin-top:5px;line-height:1.45;}}
+.formula-card-desc{{font-size:0.86rem;color:{p['text_muted']};margin-top:5px;line-height:1.45;}}
 
 /* ══════════════════════════════════════════
    SECTION ANIMATED DIVIDER
@@ -612,8 +613,8 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
 --node:{'#5A6D96' if dark else '#A9BAD6'};--wire:{'#2A3A64' if dark else '#CCD8EA'};--risk4:{p['risk']['Critical']};--ease:cubic-bezier(.2,.8,.2,1);}}
 {SCENES_CSS}
 .page-head{{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:center;margin-bottom:1rem;padding:6px 6px 6px 30px;border-radius:20px;background:{p['card']};border:1px solid {p['border']};}}
-.page-head h1{{margin:0;padding:0;font-size:clamp(1.8rem,3vw,2.6rem);line-height:1.08;letter-spacing:-.035em;font-weight:680;color:{p['text']};}}
-.page-head p{{margin:10px 0 0;max-width:34em;font-size:1.05rem;line-height:1.5;color:{p['text_muted']};}}
+.page-head h1{{margin:0;padding:0;font-size:clamp(2.1rem,3.7vw,3.3rem);line-height:1.02;letter-spacing:-.04em;font-weight:760!important;color:{p['text']};}}
+.page-head p{{margin:10px 0 0;max-width:34em;font-size:1.15rem;line-height:1.5;color:{p['text_muted']};}}
 .page-head .sc{{height:150px;border-radius:14px;background:{p['card2']};padding:10px;}}
 .meter-card,.risk-banner{{background:{p['card']};border:1px solid {p['border']};border-radius:14px;}}
 .meter-card{{padding:22px 26px;}}
@@ -643,7 +644,23 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
 [data-testid="stExpandSidebarButton"],[data-testid="stExpandSidebarButton"] *,[data-testid="stSidebarCollapseButton"] *{{visibility:visible!important;color:{p['text']}!important;}}
 [data-testid="stMainBlockContainer"]{{padding-top:2.2rem!important;padding-bottom:2rem!important;max-width:1360px;}}
 [data-testid="stSidebarHeader"]{{height:2.6rem;padding-bottom:0;margin-bottom:0;}}
-.stApp h2,.stApp h3,.stApp h4{{letter-spacing:-.02em;font-weight:650;}}
+.stApp :is(h1,h2,h3,h4),.stApp [data-testid="stMetricValue"],.stApp [data-testid="stMetricValue"] *,.meter-top,.sidebar-product-name,.flow b{{font-family:{SHOW}!important;font-stretch:112%;}}
+.stApp h2,.stApp h3,.stApp h4{{letter-spacing:-.025em;}}
+.stApp h3{{font-size:clamp(1.45rem,2.2vw,2rem)!important;line-height:1.15;font-weight:720!important;animation:widen .8s cubic-bezier(.2,.8,.2,1) both;}}
+.stApp h4{{font-size:1.25rem!important;font-weight:680!important;}}
+.stMain [data-testid="stMetric"]{{container-type:inline-size;}}
+.stApp [data-testid="stMetricValue"]{{font-size:clamp(1.15rem,24cqw,2.1rem)!important;}}
+@keyframes widen{{from{{font-stretch:75%;font-weight:300;opacity:.2;}}}}
+.page-head>div:first-child{{padding:16px 0;}}
+.page-head .w{{display:inline-block;white-space:nowrap;}}
+.page-head h1 i{{display:inline-block;font-style:normal;animation:.85s cubic-bezier(.2,.8,.2,1) calc(var(--i)*34ms) backwards;}}
+{"".join(f"@keyframes open{i}{{from{{font-stretch:62%;font-weight:100;opacity:0;transform:translateY(.35em);}}60%{{font-stretch:125%;font-weight:900;opacity:1;transform:none;}}}}" for i in range(9))}
+.flow{{display:flex;align-items:center;gap:16px;margin:18px 0;color:{p['text']};font-size:1.1rem;}}
+.flow span{{position:relative;flex:1;height:14px;background:linear-gradient({p['border2']},{p['border2']}) center/100% 2px no-repeat;}}
+.flow i{{position:absolute;top:1px;left:0;width:12px;height:12px;border-radius:50%;background:{p['primary']};opacity:0;animation:send 3s linear infinite;}}
+{"".join(f".flow i:nth-child({n + 1}){{animation-delay:{n * -.5}s;}}" for n in range(6))}
+@keyframes send{{0%{{left:0;opacity:0;}}12%,80%{{opacity:1;}}100%{{left:calc(var(--reach) - 12px);opacity:0;}}}}
+@media(prefers-reduced-motion:reduce){{.stApp h3,.page-head h1 i,.flow i{{animation:none!important;}}.flow i:first-child{{opacity:1;left:calc(var(--reach) - 12px);}}}}
 .stApp hr{{border-color:{p['separator']}!important;opacity:1;margin:.9rem 0!important;}}
 [data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{{color:{p['text_muted']}!important;opacity:1!important;font-size:.95rem!important;}}
 
@@ -709,7 +726,9 @@ html,body,[class*="css"]{{font-family:{FONT}!important;-webkit-font-smoothing:an
 {'' if dark else '.stApp [data-testid="stDataFrameResizable"]{filter:invert(1) hue-rotate(180deg) saturate(.8) brightness(1.1);}'}
 .stApp .stPlotlyChart{{background:{p['card']};border:1px solid {p['border']};border-radius:14px;overflow:hidden;}}
 .stApp .stPlotlyChart .barlayer{{animation:rise .8s var(--ease) both;}}
-.stApp .stPlotlyChart .scatterlayer .lines{{animation:sweep 1.1s var(--ease) both;}}
+.stApp .stPlotlyChart .scatterlayer :is(.lines,.fills){{animation:sweep 1.4s var(--ease) both;}}
+.stApp .stPlotlyChart .scatterlayer :is(.points,.text){{animation:appear .5s .9s both;}}
+@keyframes appear{{from{{opacity:0;}}}}
 @keyframes rise{{from{{clip-path:inset(100% 0 0 0);}}to{{clip-path:inset(0);}}}}
 @keyframes sweep{{from{{clip-path:inset(-10px 100% -10px 0);}}to{{clip-path:inset(-10px);}}}}
 

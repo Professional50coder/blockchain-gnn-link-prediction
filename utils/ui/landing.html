@@ -11,15 +11,16 @@
 </div></section>
 
 <section class="demo" id="try"><div class="wrap"><div class="sheet">
-<header><h2>Would this wallet send to that one?</h2><button type="button" class="btn line small" id="swap">Swap direction</button></header>
+<header><h2 id="ask">Would this wallet send to that one?</h2><button type="button" class="btn line small" id="swap">Swap direction</button></header>
 <div class="picks" id="picks" role="group" aria-label="Example pairs"></div>
-<div class="two"><div class="pair"><div class="who"><span>Sender</span><code id="from"></code></div><div class="wire" aria-hidden="true"><i></i><i></i><i></i></div><div class="who"><span>Receiver</span><code id="to"></code></div></div>
-<div class="score"><h3>What the model weighs</h3><ul id="signals"><li><span>Pair match</span><b></b><i></i></li><li><span>Sender activity</span><b></b><i></i></li><li><span>Receiver activity</span><b></b><i></i></li></ul>
-<div class="total"><strong id="p">0.000</strong><div class="track"><i id="fill"></i></div></div></div></div>
-<p class="verdict" id="verdict" role="status"></p>
+<div class="stage"><canvas id="flow" aria-hidden="true"></canvas><div class="ends"><div><span>Sender</span><code id="from"></code></div><div><span>Receiver</span><code id="to"></code></div></div></div>
+<div class="two"><div class="score"><h3>What the model weighs</h3><ul id="signals"><li><span>Pair match</span><b></b><i></i></li><li><span>Sender activity</span><b></b><i></i></li><li><span>Receiver activity</span><b></b><i></i></li></ul></div>
+<div class="reply"><p class="answer" id="answer"></p><div class="total"><strong id="p">0.000</strong><div class="track"><i id="fill"></i></div></div><p class="verdict" id="verdict" role="status"></p></div></div>
+<p class="key">The more dots reach the receiver, the higher the score.</p>
 </div></div></section>
 
-<section class="facts" aria-label="The dataset"><div class="wrap"><dl id="facts"><div><dt>wallets in the graph</dt><dd></dd></div><div><dt>recorded transfers</dt><dd></dd></div><div><dt>wallets flagged as unusual</dt><dd></dd></div></dl></div></section>
+<section class="facts" aria-label="The dataset"><div class="wrap">
+<p class="say" id="say">Every transfer draws a line between two wallets. Follow enough lines and you can see which wallets behave alike, and which do not.</p><dl id="facts"><div><dt>wallets in the graph</dt><dd></dd></div><div><dt>recorded transfers</dt><dd></dd></div><div><dt>wallets flagged as unusual</dt><dd></dd></div></dl></div></section>
 
 <section id="screens"><div class="wrap head"><h2>Eight ways to look at the same graph</h2><div class="arrows"><button type="button" id="pause" aria-pressed="false" aria-label="Pause animations"></button><button type="button" id="prev" aria-label="Previous screens">←</button><button type="button" id="next" aria-label="Next screens">→</button></div></div>
 <ul class="rail" id="rail"><!--cards--></ul></section>

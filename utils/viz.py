@@ -5,7 +5,6 @@ import logging
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import networkx as nx
 
 from utils.theme import DARK, LIGHT
 from utils.ml_utils import link_signals
@@ -17,13 +16,19 @@ def _p(dark: bool) -> dict:
     return DARK if dark else LIGHT
 
 
+def _soft(p: dict) -> str:
+    """The primary colour, thin enough to sit under a line."""
+    r, g, b = (int(p["primary"][i:i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({r},{g},{b},.13)"
+
+
 # ── Training loss ─────────────────────────────────────────────────────────
 
 def plot_loss_curve(loss_history: np.ndarray, dark: bool = True) -> go.Figure:
     p = _p(dark)
     epochs = list(range(1, len(loss_history) + 1))
     best = int(np.argmin(loss_history))
-    fig = go.Figure(go.Scatter(x=epochs, y=loss_history, mode="lines", line=dict(color=p["primary"], width=2.5),
+    fig = go.Figure(go.Scatter(x=epochs, y=loss_history, mode="lines", fill="tozeroy", fillcolor=_soft(p), line=dict(color=p["primary"], width=3),
                                hovertemplate="Epoch %{x}<br>Loss %{y:.3f}<extra></extra>"))
     fig.add_trace(go.Scatter(x=[epochs[0], epochs[best]], y=[loss_history[0], loss_history[best]], mode="markers+text", cliponaxis=False,
                              text=[f"  start {loss_history[0]:.3f}", f"lowest {loss_history[best]:.3f}"], textposition=["middle right", "bottom left"],
@@ -38,7 +43,7 @@ def plot_loss_curve(loss_history: np.ndarray, dark: bool = True) -> go.Figure:
 def plot_roc_curve(fpr, tpr, auc_score: float, dark: bool = True) -> go.Figure:
     p = _p(dark)
     best = int(np.argmax(np.array(tpr) - np.array(fpr)))  # Youden's J
-    fig = go.Figure(go.Scatter(x=fpr, y=tpr, mode="lines", line=dict(color=p["primary"], width=2.5),
+    fig = go.Figure(go.Scatter(x=fpr, y=tpr, mode="lines", fill="tozeroy", fillcolor=_soft(p), line=dict(color=p["primary"], width=3),
                                hovertemplate="False alarms %{x:.3f}<br>Found %{y:.3f}<extra></extra>"))
     fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=p["text_subtle"], width=1.5, dash="dash"), hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=[fpr[best]], y=[tpr[best]], mode="markers+text", text=["  best threshold"], textposition="bottom right",
@@ -71,119 +76,6 @@ def plot_fraud_distribution(fraud_df: pd.DataFrame, dark: bool = True) -> go.Fig
                              hovertemplate="Score %{customdata}<br>%{y:,} wallets<extra>" + level + "</extra>"))
     fig.update_layout(template=p["plotly"], height=340, title="How the scores are spread", margin=dict(t=80, b=40, l=40, r=20),
                       legend=dict(orientation="h", y=1.14, x=0), xaxis=dict(title="Score", range=[0, 100], showgrid=False), yaxis_title="Wallets")
-    return fig
-
-
-# ── Network subgraph ──────────────────────────────────────────────────────
-
-def create_network_subgraph(
-    edges_df: pd.DataFrame, wallet_id: int, le, fraud_df: pd.DataFrame,
-    max_connections: int = 25, layout: str = "spring", show_labels: bool = True,
-    dark: bool = True,
-) -> go.Figure | None:
-    p = _p(dark)
-    related = edges_df[
-        (edges_df["from_id"] == wallet_id) | (edges_df["to_id"] == wallet_id)
-    ].head(max_connections)
-    if len(related) == 0:
-        return None
-
-    fraud_risk  = fraud_df.set_index("wallet_id")["risk_score"].to_dict() if "wallet_id" in fraud_df.columns else {}
-    fraud_level = fraud_df.set_index("wallet_id")["risk_level"].to_dict() if "wallet_id" in fraud_df.columns else {}
-    fraud_ids   = set(fraud_risk.keys())
-
-    G = nx.DiGraph()
-    for _, row in related.iterrows():
-        G.add_edge(int(row["from_id"]), int(row["to_id"]))
-
-    in_deg  = dict(G.in_degree())
-    out_deg = dict(G.out_degree())
-    pos = {
-        "spring":   lambda: nx.spring_layout(G, seed=42, k=2.2),
-        "kamada":   lambda: nx.kamada_kawai_layout(G),
-        "circular": lambda: nx.circular_layout(G),
-        "shell":    lambda: nx.shell_layout(G),
-    }.get(layout, lambda: nx.spring_layout(G, seed=42))()
-
-    out_ex, out_ey, in_ex, in_ey, int_ex, int_ey = [], [], [], [], [], []
-    arrows = []
-    for u, v in G.edges():
-        x0, y0 = pos[u]; x1, y1 = pos[v]
-        if   u == wallet_id: out_ex += [x0,x1,None]; out_ey += [y0,y1,None]
-        elif v == wallet_id: in_ex  += [x0,x1,None]; in_ey  += [y0,y1,None]
-        else:                int_ex += [x0,x1,None]; int_ey += [y0,y1,None]
-        mx, my = (x0+x1)/2, (y0+y1)/2
-        arrows.append(dict(x=x1, y=y1, ax=mx, ay=my, xref="x", yref="y", axref="x", ayref="y",
-                           showarrow=True, arrowhead=2, arrowsize=1.2, arrowwidth=1.2,
-                           arrowcolor=(p["primary"] if u==wallet_id else p["yellow"] if v==wallet_id else "rgba(148,163,184,0.35)")))
-
-    def edge_trace(ex, ey, color, name):
-        return go.Scatter(x=ex, y=ey, mode="lines", name=name,
-                          line=dict(width=1.3, color=color), hoverinfo="none", showlegend=bool(ex))
-
-    traces = [
-        edge_trace(out_ex, out_ey, p["primary"], "Outgoing"),
-        edge_trace(in_ex,  in_ey,  p["yellow"], "Incoming"),
-        edge_trace(int_ex, int_ey, "rgba(148,163,184,0.2)", "Internal"),
-    ]
-
-    cats = {
-        "center_fraud": {"color":p["risk"]["Critical"],"border":p["text"],"size":34,"label":"This wallet (flagged)"},
-        "center":       {"color":p["primary"],"border":p["text"],"size":32,"label":"This wallet"},
-        "fraud":        {"color":p["risk"]["Critical"],"border":p["card"],"size":22,"label":"Flagged"},
-        "normal":       {"color":p["risk"]["Clean"],"border":p["card"],"size":14,"label":"Not flagged"},
-    }
-    cat_nodes: dict[str, list] = {k: [] for k in cats}
-    for node in G.nodes():
-        k = ("center_fraud" if node==wallet_id and node in fraud_ids else
-             "center"       if node==wallet_id else
-             "fraud"        if node in fraud_ids else "normal")
-        cat_nodes[k].append(node)
-
-    for cat, cfg in cats.items():
-        nids = cat_nodes[cat]
-        if not nids: continue
-        xs, ys, hvr, sizes, syms = [], [], [], [], []
-        for node in nids:
-            x, y = pos[node]; xs.append(x); ys.append(y)
-            try:    addr = le.inverse_transform([node])[0]
-            except Exception: addr = f"ID {node}"
-            rs = fraud_risk.get(node); rl = fraud_level.get(node,"Clean")
-            hvr.append(
-                f"<b>{addr[:22]}{'…' if len(addr)>22 else ''}</b>"
-                f"<br>Wallet ID: {node}"
-                f"<br>Risk Level: {rl}" + (f" · Score: {rs:.1f}/100" if rs else " · Score: —")
-                + f"<br>Out-degree (sent txs): {out_deg.get(node,0)}"
-                + f"<br>In-degree (recv txs): {in_deg.get(node,0)}"
-                + f"<br>Total degree: {out_deg.get(node,0) + in_deg.get(node,0)}"
-                + ("<br><b>The wallet you chose</b>" if node==wallet_id else "")
-                + ("<br>Flagged as unusual" if (rs and rs > 0) else "")
-            )
-            sizes.append(cfg["size"] + min(int((in_deg.get(node,0)+out_deg.get(node,0))**0.5)*2,14))
-            syms.append("star" if node==wallet_id else "circle")
-        traces.append(go.Scatter(
-            x=xs, y=ys,
-            mode="markers+text" if show_labels else "markers",
-            name=cfg["label"], hoverinfo="text", hovertext=hvr,
-            text=[(le.inverse_transform([n])[0][:8]+"…" if show_labels else "") for n in nids],
-            textposition="top center",
-            textfont=dict(size=10, color=p["text_muted"], family="JetBrains Mono"),
-            marker=dict(size=sizes, color=cfg["color"], symbol=syms,
-                        line=dict(width=2, color=cfg["border"]), opacity=0.92),
-            showlegend=True,
-        ))
-
-    fig = go.Figure(data=traces)
-    fig.update_layout(
-        annotations=arrows,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
-                    font=dict(size=14, color=p["text_muted"])),
-        hovermode="closest", template=p["plotly"],
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        height=600, margin=dict(t=60, b=20, l=20, r=20),
-    )
     return fig
 
 
@@ -694,79 +586,58 @@ def plot_decoder_signals(emb_a: np.ndarray, emb_b: np.ndarray, dec: dict, dark: 
 # ── Transaction timeline ──────────────────────────────────────────────────
 
 def plot_transaction_timeline(tx_df: pd.DataFrame, dark: bool = True) -> go.Figure:
-    """Bubble timeline of recent transactions by block number."""
+    """One stem per recent transaction, as tall as the ETH it moved."""
     p = _p(dark)
     if tx_df.empty or "Block" not in tx_df.columns:
         return go.Figure()
-
-    df = tx_df.copy()
-    df["Colour"] = df["Status"].map({"✅": p["success"], "❌": p["danger"]}).fillna(p["primary"])
-    df["Size"]   = df["Value (ETH)"].apply(lambda v: max(8, min(30, int(v * 200 + 8))))
-
     fig = go.Figure()
-    for status, grp in df.groupby("Status"):
-        col = p["success"] if status == "✅" else p["danger"]
-        fig.add_trace(go.Scatter(
-            x=grp["Block"], y=[0.5] * len(grp),
-            mode="markers+text",
-            marker=dict(size=grp["Size"], color=col, opacity=0.8,
-                        line=dict(width=1.5, color="rgba(255,255,255,0.2)")),
-            text=grp["Value (ETH)"].apply(lambda v: f"{v:.4f}" if v > 0 else ""),
-            textfont=dict(size=7, color=p["text_muted"]),
-            textposition="top center",
-            hovertext=grp.apply(
-                lambda r: (
-                    f"<b>Block {r['Block']}</b><br>"
-                    f"To: {str(r['To'])[:16]}…<br>"
-                    f"Value: {r['Value (ETH)']:.6f} ETH<br>"
-                    f"Gas: {r.get('Gas (Gwei)', '—')} Gwei<br>"
-                    f"Status: {r.get('Status','—')}<br>"
-                    f"Protocol: {r.get('Protocol','—')}<br>"
-                    f"<i style='font-size:10px;'>Bubble size ∝ ETH value</i>"
-                ), axis=1),
-            hoverinfo="text",
-            name=f"{'Success' if status=='✅' else 'Failed'}",
-        ))
-
-    fig.update_layout(
-        template=p["plotly"], height=220,
-        xaxis_title="Block Number",
-        yaxis=dict(showticklabels=False, showgrid=False, zeroline=False, range=[0, 1]),
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(t=20, b=40, l=10, r=10),
-        title=dict(text="Transaction Timeline (bubble size ∝ ETH value)",
-                   font=dict(size=11, color=p["text_muted"])),
-    )
+    for name, part, color in [("Went through", tx_df[tx_df["Status"] == "✅"], p["primary"]), ("Failed", tx_df[tx_df["Status"] != "✅"], p["danger"])]:
+        if part.empty:
+            continue
+        stems = np.array([[x, x, None] for x in part["Block"]], dtype=object).ravel()
+        tops = np.array([[0, y, None] for y in part["Value (ETH)"]], dtype=object).ravel()
+        fig.add_trace(go.Scatter(x=stems, y=tops, mode="lines", line=dict(color=color, width=2), hoverinfo="skip", showlegend=False))
+        hover = [f"<b>{r['Value (ETH)']:.6f} ETH</b><br>Block {r['Block']}<br>To {str(r['To'])[:16]}…<br>Gas {r.get('Gas (Gwei)', '—')} Gwei" for _, r in part.iterrows()]
+        fig.add_trace(go.Scatter(x=part["Block"], y=part["Value (ETH)"], mode="markers", name=name, hovertext=hover, hoverinfo="text",
+                                 marker=dict(size=12, color=color, line=dict(width=2, color=p["card"]))))
+    fig.update_layout(template=p["plotly"], height=300, margin=dict(t=50, b=50, l=60, r=20), legend=dict(orientation="h", y=1.18, x=0),
+                      xaxis=dict(title="Block", showgrid=False, tickformat="d", nticks=6), yaxis=dict(title="ETH moved", rangemode="tozero"))
     return fig
 
 
 # ── Event log chart ───────────────────────────────────────────────────────
 
 def plot_event_log_chart(events_df: pd.DataFrame, dark: bool = True) -> go.Figure:
-    """Bar chart of event counts by block range (histogram)."""
+    """Token transfers per block range. Same colours as the network view: sent is blue, received is amber."""
     p = _p(dark)
     if events_df.empty or "Block" not in events_df.columns:
         return go.Figure()
-
     fig = go.Figure()
-    for direction, col in [("Received", p["success"]), ("Sent", p["primary"])]:
-        grp = events_df[events_df["Direction"] == direction]
-        if grp.empty: continue
-        fig.add_trace(go.Histogram(
-            x=grp["Block"], nbinsx=30,
-            name=direction,
-            marker_color=col, opacity=0.8,
-        ))
-    fig.update_layout(
-        barmode="overlay",
-        template=p["plotly"], height=240,
-        xaxis_title="Block Number", yaxis_title="Transfer Events",
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(t=20, b=40, l=40, r=20),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
-        title=dict(text="ERC-20 Transfer Event Distribution",
-                   font=dict(size=11, color=p["text_muted"])),
-    )
+    for direction, color in [("Sent", p["primary"]), ("Received", p["yellow"])]:
+        part = events_df[events_df["Direction"] == direction]
+        if not part.empty:
+            fig.add_trace(go.Histogram(x=part["Block"], nbinsx=30, name=direction, marker=dict(color=color, cornerradius=3), bingroup=1,
+                                       hovertemplate="Blocks %{x}<br>%{y} transfers<extra>" + direction + "</extra>"))
+    fig.update_layout(template=p["plotly"], height=300, barmode="stack", bargap=.12, margin=dict(t=50, b=50, l=60, r=20), legend=dict(orientation="h", y=1.18, x=0),
+                      xaxis=dict(title="Block", showgrid=False, tickformat="d", nticks=6), yaxis_title="Token transfers")
+    return fig
+
+
+# ── Method comparison ─────────────────────────────────────────────────────
+
+def plot_method_comparison(table: pd.DataFrame, dark: bool = True) -> go.Figure:
+    """One row per method. The bar behind the dots spans its easiest to its hardest test."""
+    p = _p(dark)
+    tests = {"Random split": ("circle", p["primary"], 21), "Temporal split": ("diamond", p["teal"], 16), "Matched pairs": ("square", p["yellow"], 9)}
+    values = table[list(tests)]
+    span = np.array([[a, b, None] for a, b in zip(values.min(axis=1), values.max(axis=1))], dtype=object).ravel()
+    fig = go.Figure(go.Scatter(x=span, y=np.repeat(table["Method"].to_numpy(), 3), mode="lines", line=dict(color=p["border2"], width=6), hoverinfo="skip", showlegend=False))
+    for test, (symbol, color, size) in tests.items():
+        fig.add_trace(go.Scatter(x=table[test], y=table["Method"], mode="markers", name=test, hovertemplate="%{y}<br>" + test + " %{x:.3f}<extra></extra>",
+                                 marker=dict(size=size, symbol=symbol, color=color, line=dict(width=2, color=p["card"]))))
+    fig.add_vline(x=.5, line=dict(color=p["text_muted"], width=1.5, dash="dash"), annotation=dict(text="guessing", font=dict(color=p["text_muted"], size=14), yanchor="bottom"))
+    fig.update_layout(template=p["plotly"], height=470, margin=dict(t=80, b=50, l=190, r=30), legend=dict(orientation="h", y=1.16, x=0, font=dict(size=15)),
+                      xaxis=dict(title="ROC-AUC, higher is better", range=[.34, 1.01]), yaxis=dict(autorange="reversed", showgrid=False, tickfont=dict(size=15, color=p["text"])))
     return fig
 
 

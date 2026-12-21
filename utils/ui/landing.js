@@ -34,21 +34,65 @@ export default function ({ parentElement, data, setTriggerValue }) {
   });
   $('theme').onclick = () => root.trigger('theme', true);
 
-  /* headline typing: letters not typed yet keep their place, so nothing moves */
-  if (!quiet) {
-    const title = root.querySelector('h1'), words = title.textContent;
-    const span = (cls, text = '') => { const n = document.createElement('span'); n.className = cls; n.textContent = text; return n; };
-    const shown = span(''), caret = span('caret'), rest = span('rest', words), typed = span('');
-    typed.setAttribute('aria-hidden', 'true');
-    typed.append(shown, caret, rest);
-    title.replaceChildren(span('sr', words), typed);
-    const start = performance.now(), go = t => {
-      const n = Math.min(words.length, Math.max(0, Math.floor((t - start) / 46)));
-      shown.textContent = words.slice(0, n);
-      rest.textContent = words.slice(n);
-      if (n < words.length) requestAnimationFrame(go); else caret.remove();
+  /* moving type: each word keeps its final width, so letters can stretch open without shifting the line */
+  const split = el => {
+    const text = el.textContent.trim(), sr = document.createElement('span'), show = document.createElement('span');
+    sr.className = 'sr'; sr.textContent = text; show.setAttribute('aria-hidden', 'true');
+    text.split(/\s+/).forEach((word, i) => {
+      const w = document.createElement('span');
+      w.className = 'w';
+      w.append(...[...word].map(ch => { const n = document.createElement('i'); n.textContent = ch; return n; }));
+      if (i) show.append(' ');
+      show.append(w);
+    });
+    el.replaceChildren(sr, show);
+    const px = parseFloat(getComputedStyle(el).fontSize), words = [...show.children], wide = words.map(w => w.getBoundingClientRect().width);
+    words.forEach((w, i) => { w.style.width = wide[i] / px + 'em'; });
+    return [...show.querySelectorAll('i')];
+  };
+  const stretch = (letters, gap = 24) => {
+    later(() => letters.forEach(n => { n.parentElement.style.width = ''; }), 950 + letters.length * gap);
+    letters.forEach((n, i) => n.animate(
+    [{ fontStretch: '62%', fontWeight: 100, opacity: 0, transform: 'translateY(.35em)' }, { opacity: 1, offset: .35 }, { fontStretch: '125%', fontWeight: 900, transform: 'none', offset: .65 }, {}],
+    { duration: 900, delay: i * gap, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  };
+  const hop = (letters, back) => letters.forEach((n, i) => n.animate(
+    [{}, { transform: 'translateY(-.2em)', color: 'var(--blue)' }, {}], { duration: 520, delay: (back ? letters.length - 1 - i : i) * 26, easing: 'ease-in-out' }));
+  const fonts = (async () => {  // the font sheet itself may still be on its way, then load() finds nothing yet
+    for (let i = 0; i < 25; i++) {
+      if ((await document.fonts.load('750 40px Archivo').catch(() => [])).length) return;
+      await new Promise(r => setTimeout(r, 100));
+    }
+  })();
+  let ask = [];
+  if (!quiet) root.querySelectorAll('h1,h2').forEach(el => {
+    let done = false;
+    el.classList.add('wait');
+    fonts.then(() => watch(el, v => {
+      if (!v || done || !alive()) return;
+      done = true;
+      const letters = split(el);
+      el.classList.remove('wait');
+      stretch(letters, el.tagName === 'H1' ? 34 : 20);
+      if (el.id === 'ask') ask = letters;
+    }, .3));
+  });
+
+  /* statement: words light up as the page scrolls past them */
+  {
+    const el = $('say'), words = el.textContent.split(' ');
+    el.replaceChildren(...words.flatMap((w, i) => { const n = document.createElement('span'); n.textContent = w; return i ? [' ', n] : [n]; }));
+    const spans = [...el.children];
+    let on = false, going = false;
+    const read = () => {
+      going = on && alive();
+      if (!going) return;
+      const box = el.getBoundingClientRect(), k = (innerHeight * .88 - box.top) / (box.height + innerHeight * .3);
+      spans.forEach((n, i) => n.classList.toggle('on', i < k * spans.length));
+      requestAnimationFrame(read);
     };
-    requestAnimationFrame(go);
+    if (quiet) spans.forEach(n => n.classList.add('on'));
+    else watch(el, v => { on = v; if (v && !going) read(); }, 0);
   }
 
   /* live graph: transfers travel from sender to receiver; the pointer lights up a wallet and its links */
@@ -119,7 +163,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
 
   /* example: plays through the pairs until someone picks one */
   {
-    let which = 0, way = 0, turn = 0, touched = false, seen = false, next = 0;
+    let which = 0, way = 0, turn = 0, touched = false, seen = false, next = 0, now = null, spot = 0;
     const rows = [...$('signals').children];
     const verdict = x => {
       const high = x.p > .7, low = x.p < .4;
@@ -128,11 +172,87 @@ export default function ({ parentElement, data, setTriggerValue }) {
       if (high) return 'No transfer is recorded in this direction. The score is high because both wallets are busy in the right roles, which is a known weakness.';
       return low ? 'No transfer is recorded in this direction, and the model finds it unlikely.' : 'No transfer is recorded in this direction, and the model is unsure.';
     };
+    /* an address resolves from random hex into the real one */
+    const decode = (el, text, mine) => {
+      let last = 0;
+      grow(850, k => {
+        const t = performance.now();
+        if (mine !== turn || (k < 1 && t - last < 40)) return;
+        last = t;
+        const n = Math.floor(text.length * k);
+        el.textContent = k === 1 ? text : text.slice(0, n) + [...text.slice(n)].map(() => '0123456789abcdef'[Math.random() * 16 | 0]).join('');
+      });
+    };
+    /* stage: three streams, one per signal. A dot travels as far as the score lets it. */
+    const cv = $('flow'), g = cv.getContext('2d');
+    let w = 0, h = 0, going = false, last = 0, clock = quiet ? 1.6 : 0, reach = 0, pulse = 0;
+    const strong = [0, 0, 0], ink = {};
+    const colours = () => { const s = getComputedStyle(root); ['blue', 'node', 'ink', 'card', 'wire'].forEach(n => { ink[n] = s.getPropertyValue('--' + n).trim(); }); };
+    const disc = (x, y, r, fill, line) => { g.beginPath(); g.arc(x, y, r, 0, 7); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.stroke(); } };
+    const stage = () => {
+      g.clearRect(0, 0, w, h);
+      const r = Math.min(34, w * .07), a = r + 14, b = w - r - 14, y = h * .52, bend = h * .36;
+      const path = (q, n) => [a + (b - a) * q, y + (n - 1) * bend * Math.sin(q * Math.PI)];
+      for (let n = 0; n < 3; n++) {
+        g.beginPath();
+        for (let q = 0; q <= 1.001; q += .04) g.lineTo(...path(q, n));
+        g.strokeStyle = ink.wire; g.lineWidth = 1.5 + strong[n] * 5; g.stroke();
+        const up = now && now.signals[n] >= 0;
+        for (let d = 0; d < 9; d++) {
+          const q = (clock * .3 + d / 9 + n * .037) % 1, end = Math.min(1, reach * (.8 + ((d * 7 + n * 3) % 9) / 22));
+          if (q > end) continue;
+          g.globalAlpha = Math.min(1, q * 9, end > .97 ? 1 : (end - q) * 7);
+          disc(...path(q, n), 3 + strong[n] * 4, up ? ink.blue : ink.node);
+          if (end > .97 && q > .965) pulse = 1;
+        }
+        g.globalAlpha = 1;
+      }
+      // the two wallets trade places when the direction is swapped
+      const arc = Math.sin(spot * Math.PI) * h * .3, one = [a + (b - a) * spot, y - arc], two = [b + (a - b) * spot, y + arc];
+      const [from, to] = spot < .5 ? [one, two] : [two, one];
+      g.lineWidth = 2;
+      disc(...from, r + 7 + (quiet ? 0 : Math.sin(clock * 3) * 2), null, ink.blue);
+      if (pulse > .02) { g.globalAlpha = pulse; disc(...to, r + 6 + (1 - pulse) * 20, null, ink.blue); g.globalAlpha = 1; }
+      disc(...one, r, ink.blue);
+      disc(...two, r, ink.ink);
+      g.font = `700 ${Math.round(r * .8)}px Archivo, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = ink.card; g.fillText('A', one[0], one[1] + 1); g.fillText('B', two[0], two[1] + 1);
+    };
+    const loop = t => {
+      going = seen && !document.hidden && alive();
+      if (!going) return;
+      const s = Math.min(.05, (t - last) / 1000), soft = Math.min(1, s * 5);
+      last = t;
+      if (!still()) clock += s;
+      pulse = Math.max(0, pulse - s * 1.6);
+      const x = now, most = x ? Math.max(4, ...x.signals.map(Math.abs)) : 1;
+      if (x) { reach += (.3 + .75 * x.p - reach) * soft; x.signals.forEach((v, n) => { strong[n] += (Math.abs(v) / most - strong[n]) * soft; }); }
+      spot += (way - spot) * soft;
+      colours(); stage();
+      requestAnimationFrame(loop);
+    };
+    const wake = () => { if (!quiet && seen && !going) { going = true; last = performance.now(); requestAnimationFrame(loop); } };
+    const settle = () => {  // reduced motion: draw the end state once
+      const most = Math.max(4, ...now.signals.map(Math.abs));
+      reach = .3 + .75 * now.p; spot = way; now.signals.forEach((v, n) => { strong[n] = Math.abs(v) / most; });
+      colours(); stage();
+    };
+    new ResizeObserver(() => {
+      const d = Math.min(devicePixelRatio || 1, 2);
+      w = cv.clientWidth; h = cv.clientHeight; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+      colours(); stage();
+    }).observe(cv);
+    onShow(wake);
+
     const show = () => {
       const x = data.examples[which].ways[way], mine = ++turn, most = Math.max(4, ...x.signals.map(Math.abs));
       [...$('picks').children].forEach((b, i) => b.setAttribute('aria-pressed', i === which));
-      $('from').textContent = x.from;
-      $('to').textContent = x.to;
+      now = x;
+      decode($('from'), x.from, mine);
+      decode($('to'), x.to, mine);
+      if (quiet) settle(); else hop(ask, way);
+      $('picks').classList.toggle('play', !touched && !quiet);
+      $('answer').textContent = '';
       $('fill').style.transform = 'scaleX(0)';
       rows.forEach((r, i) => {
         r.querySelector('i').style.setProperty('--v', 0);
@@ -147,6 +267,9 @@ export default function ({ parentElement, data, setTriggerValue }) {
         if (mine !== turn) return;
         $('fill').style.transform = `scaleX(${x.p})`;
         $('verdict').textContent = verdict(x);
+        $('answer').textContent = x.p > .7 ? 'Plausible' : x.p < .4 ? 'Unlikely' : 'Unsure';
+        $('answer').classList.toggle('no', x.p <= .7);
+        if (!quiet) stretch(split($('answer')), 34);
         grow(900, k => { if (mine === turn) $('p').textContent = (x.p * k).toFixed(3); });
       }, quiet ? 0 : 1050);
       clearTimeout(next);
@@ -168,7 +291,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
       return b;
     }));
     $('swap').onclick = () => pick(which, 1 - way);
-    watch($('try'), v => { seen = v; });
+    watch($('try'), v => { seen = v; wake(); });
     show();
   }
 

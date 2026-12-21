@@ -115,6 +115,9 @@ FLASH = {
 _flash = st.components.v2.component(
     "chainintel_flash", css=(_DIR / "flash.css").read_text(encoding="utf-8"), js=(_DIR / "flash.js").read_text(encoding="utf-8"),
     html='<div class="fl"><header><h3>Quick answers</h3><button class="all" type="button"></button></header><div class="deck"></div></div>')
+_network = st.components.v2.component(
+    "chainintel_network", css=(_DIR / "network.css").read_text(encoding="utf-8"), js=(_DIR / "network.js").read_text(encoding="utf-8"),
+    html='<div class="net"><ul></ul><canvas role="img"></canvas><p></p><div class="tip" aria-hidden="true"></div></div>')
 _landing = st.components.v2.component(
     "chainintel_landing", css=SCENES_CSS + (_DIR / "landing.css").read_text(encoding="utf-8"),
     js=(_DIR / "landing.js").read_text(encoding="utf-8"),
@@ -126,8 +129,13 @@ _landing = st.components.v2.component(
 
 def page_header(value: str) -> None:
     _, _, scene, title, text = SCREEN[value]
+    # Letters stretch open one by one. The animation name differs per screen, otherwise it would not replay on a change of screen.
+    turn, n, words = list(SCREEN).index(value), 0, []
+    for word in title.split():
+        words.append('<span class="w">' + "".join(f'<i style="animation-name:open{turn};--i:{n + k}">{ch}</i>' for k, ch in enumerate(word)) + "</span>")
+        n += len(word)
     # st.html drops SVG, so this goes through markdown
-    st.markdown(f'<div class="page-head"><div><h1>{title}</h1><p>{text}</p></div>{_SCENES[scene]}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="page-head"><div><h1 aria-label="{title}">{" ".join(words)}</h1><p>{text}</p></div>{_SCENES[scene]}</div>', unsafe_allow_html=True)
 
 
 def flash_cards(value: str, dark: bool) -> None:
@@ -139,6 +147,7 @@ def link_meter(prob: float, sender: str, receiver: str) -> None:
     """One hue: a high score is not a danger, so it does not get a warning colour."""
     level = likelihood(prob)
     st.html(f"""<div class="meter-card"><div class="meter-top"><span>{level} plausibility</span><b>{prob:.3f}</b></div>
+<div class="flow" style="--reach:{12 + 88 * prob:.0f}%"><b>Sender</b><span>{"<i></i>" * 6}</span><b>Receiver</b></div>
 <div class="meter-track"><i style="--w:{prob * 100:.1f}%"></i><s style="left:40%"></s><s style="left:70%"></s></div>
 <div class="meter-scale"><span style="width:40%">Low</span><span style="width:30%">Medium</span><span style="width:30%">High</span></div>
 <p>From <code>{sender}</code> to <code>{receiver}</code>. This compares the pair with random pairs. It is not a forecast.</p></div>""")
@@ -193,3 +202,42 @@ def landing_data(_emb: np.ndarray, _edges: pd.DataFrame, _fraud: pd.DataFrame, _
 
 def landing(data: dict, dark: bool):
     return _landing(data={**data, "dark": dark}, key="landing", on_open_change=lambda: None, on_theme_change=lambda: None)
+
+
+def network_data(edges: pd.DataFrame, wallet: int, names, fraud: pd.DataFrame, cap: int = 40, hops: int = 1) -> dict | None:
+    """The wallet and its busiest links. Repeated transfers between the same two wallets become one link with a count."""
+    def links(part):
+        return part.groupby(["from_id", "to_id"]).size().sort_values(ascending=False, kind="stable")
+
+    direct = links(edges[(edges["from_id"] == wallet) | (edges["to_id"] == wallet)])
+    if direct.empty:
+        return None
+    shown = direct.head(cap if hops == 1 else max(1, cap // 2))
+    first = {n for pair in shown.index for n in pair} - {wallet}
+    found, every = shown, len(direct)
+    if hops == 2:
+        around = edges[(edges["from_id"].isin(first) | edges["to_id"].isin(first)) & (edges["from_id"] != wallet) & (edges["to_id"] != wallet)]
+        around = links(around)
+        found, every = pd.concat([shown, around.head(cap - len(shown))]), every + len(around)
+    ids = list(dict.fromkeys([wallet, *(n for pair in found.index for n in pair)]))
+    at, flagged = {n: i for i, n in enumerate(ids)}, fraud.drop_duplicates("wallet_id").set_index("wallet_id")
+    degree = edges["from_id"].value_counts().add(edges["to_id"].value_counts(), fill_value=0)
+    nodes = [{"id": int(n), "address": str(names[n]), "hop": 0 if n == wallet else 1 if n in first else 2, "degree": int(degree[n]),
+              "level": flagged["risk_level"].get(n, "Clean"), "score": round(float(flagged["risk_score"].get(n, 0)))} for n in ids]
+    return {"nodes": nodes, "links": [[at[a], at[b], int(c)] for (a, b), c in found.items()],
+            "note": f"{len(found):,} of {every:,} links shown, busiest first. Thicker lines carry more transfers."}
+
+
+def network(data: dict, dark: bool, key: str, labels: bool = True, height: int = 560, on_pick=None) -> None:
+    """Draw it live. on_pick receives the wallet ID that someone clicked."""
+    from utils.theme import DARK, LIGHT
+    p = DARK if dark else LIGHT
+    colors = {"card": p["card"], "ink": p["text"], "soft": p["text_muted"], "line": p["border"], "out": p["primary"], "in": p["yellow"],
+              "other": p["text_subtle"], "risk": p["risk"]}
+
+    def picked():
+        wallet = st.session_state[key].pick
+        if on_pick and wallet is not None:
+            on_pick(int(wallet))
+
+    _network(data={**data, "colors": colors, "labels": labels, "height": height}, key=key, on_pick_change=picked)

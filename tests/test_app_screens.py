@@ -1,4 +1,5 @@
 """Every dashboard screen renders without an exception. Chain access is stubbed, so no network is used."""
+import ast
 from pathlib import Path
 
 import pandas as pd
@@ -24,6 +25,13 @@ def app(monkeypatch):
 def test_screen_renders(app, screen):
     app.sidebar.radio[0].set_value(screen).run()
     assert not app.exception
+
+
+def test_no_expression_is_printed_on_the_page():
+    """Streamlit prints the value of a bare expression, which once put its own help text on the page."""
+    lines = [n.lineno for n in ast.walk(ast.parse((ROOT / "app.py").read_text(encoding="utf-8")))
+             if isinstance(n, ast.Expr) and not isinstance(n.value, (ast.Call, ast.Constant))]
+    assert not lines
 
 
 def click(app, label):
@@ -92,3 +100,21 @@ def test_decoder_analysis_is_live(app):
     app.sidebar.radio[0].set_value("🏗️ Architecture & ML").run()
     app.number_input(key="dec_a").set_value(5).run()
     assert not app.exception
+
+
+@pytest.mark.parametrize("hops", [1, 2])
+def test_network_shows_real_links(monkeypatch, hops):
+    import pickle
+    from utils.ui import network_data
+    monkeypatch.chdir(ROOT)
+    edges = pd.read_csv("edges.csv")
+    flagged = pd.read_csv("fraudulent_wallets.csv").assign(risk_level="High", risk_score=70)
+    with open("label_encoder.pkl", "rb") as fh:
+        names = pickle.load(fh).classes_
+    counts, wallet = edges.groupby(["from_id", "to_id"]).size(), int(edges.from_id.mode()[0])
+    data = network_data(edges, wallet, names, flagged, 40, hops)
+    ids = [n["id"] for n in data["nodes"]]
+    assert ids[0] == wallet and len(ids) == len(set(ids)) and 0 < len(data["links"]) <= 40
+    for a, b, n in data["links"]:
+        assert counts[ids[a], ids[b]] == n
+    assert {n["hop"] for n in data["nodes"]} == set(range(hops + 1))
